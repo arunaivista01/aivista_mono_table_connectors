@@ -49,10 +49,10 @@ export class RegistriesService {
       throw notFoundError(`Registry not found: ${id}`);
     }
 
-    const blockingWorkflow = await this.registries.findBlockingWorkflow(id);
-    if (blockingWorkflow) {
-      throw conflictError("Registry cannot be deleted while it owns active workflow items", {
-        blocking_workflow: blockingWorkflow
+    const blockingConnector = await this.registries.findBlockingConnector(id);
+    if (blockingConnector) {
+      throw conflictError("Registry cannot be deleted while it owns active connector items", {
+        blocking_connector: blockingConnector
       });
     }
 

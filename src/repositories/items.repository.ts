@@ -21,11 +21,12 @@ export interface CreateItemRecord {
   published_at: Date | null;
 }
 
-export interface ItemFilters {
-  registry_id?: string;
-  type?: ItemType;
-  sub_type?: string;
-  status?: ItemStatus;
+export interface ConnectorFilters {
+  registry_id: string;
+  id?: string;
+  statuses?: ItemStatus[];
+  config_key?: string;
+  status_detail?: string;
 }
 
 export interface ItemUpdateFields {
@@ -86,30 +87,92 @@ export class ItemsRepository {
     return result.rows[0];
   }
 
-  async list(filters: ItemFilters): Promise<Item[]> {
-    const clauses: string[] = [];
-    const params: unknown[] = [];
-    const allowedKeys: (keyof ItemFilters)[] = ["registry_id", "type", "sub_type", "status"];
+  async listConnectors(filters: ConnectorFilters): Promise<Item[]> {
+    const clauses = ["type = 'connector'", "registry_id = $1"];
+    const params: unknown[] = [filters.registry_id];
 
-    for (const key of allowedKeys) {
-      const value = filters[key];
-      if (value !== undefined) {
-        params.push(value);
-        clauses.push(`${key} = $${params.length}`);
-      }
+    if (filters.id) {
+      params.push(filters.id);
+      clauses.push(`id = $${params.length}`);
     }
 
-    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    if (filters.statuses?.length) {
+      params.push(filters.statuses);
+      clauses.push(`status = ANY($${params.length}::text[])`);
+    }
+
+    if (filters.config_key) {
+      params.push(filters.config_key);
+      clauses.push(`config ? $${params.length}`);
+    }
+
+    if (filters.status_detail) {
+      params.push(`%${filters.status_detail}%`);
+      clauses.push(`status_detail ILIKE $${params.length}`);
+    }
+
     const result = await query<Item>(
       `
       SELECT *
       FROM items
-      ${where}
-      ORDER BY updated_at DESC, id ASC, version DESC
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY id ASC, version ASC
       `,
       params
     );
     return result.rows;
+  }
+
+  async listConnectorVersions(id: string, registryId: string): Promise<Item[]> {
+    const result = await query<Item>(
+      `
+      SELECT *
+      FROM items
+      WHERE id = $1
+        AND registry_id = $2
+        AND type = 'connector'
+      ORDER BY version ASC
+      `,
+      [id, registryId]
+    );
+    return result.rows;
+  }
+
+  async findConnectorByIdVersion(
+    id: string,
+    version: number,
+    registryId: string,
+    client?: Queryable
+  ): Promise<Item | null> {
+    const db = client ?? { query };
+    const result = await db.query<Item>(
+      `
+      SELECT *
+      FROM items
+      WHERE id = $1
+        AND version = $2
+        AND registry_id = $3
+        AND type = 'connector'
+      `,
+      [id, version, registryId]
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async findLatestConnectorById(id: string, client?: Queryable): Promise<Item | null> {
+    const db = client ?? { query };
+    const result = await db.query<Item>(
+      `
+      SELECT *
+      FROM items
+      WHERE id = $1
+        AND type = 'connector'
+      ORDER BY version DESC
+      LIMIT 1
+      `,
+      [id]
+    );
+    return result.rows[0] ?? null;
   }
 
   async findByIdVersion(id: string, version: number, client?: Queryable): Promise<Item | null> {

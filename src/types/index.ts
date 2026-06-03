@@ -47,16 +47,6 @@ export interface ItemEvent {
   created_at: Date | string;
 }
 
-export interface CatalogEntry {
-  version: number;
-  name: string;
-  description: string;
-  category?: "agent" | "tool";
-  execution_handler: string;
-  publish_handler: Record<string, string | null>;
-  config_schema: Record<string, unknown>;
-}
-
 export interface ConnectorEntry {
   version: number;
   name: string;
@@ -66,9 +56,7 @@ export interface ConnectorEntry {
   config_schema: Record<string, unknown>;
 }
 
-export type CatalogMap = Record<string, CatalogEntry>;
 export type ConnectorMap = Record<string, ConnectorEntry>;
-export type ProviderModelMappings = Record<string, Record<string, string>>;
 
 export interface ApiErrorBody {
   error: {

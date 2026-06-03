@@ -6,7 +6,7 @@ describe("item events service", () => {
     const service = new ItemEventsService({
       markRead: async (id: string) => ({
         id,
-        item_id: "idp_agent_a3f9",
+        item_id: "service_bus_conn_x7k2",
         item_version: 1,
         user_id: "beta_user",
         type: "publish_succeeded",
@@ -14,7 +14,7 @@ describe("item events service", () => {
         read: true,
         created_at: new Date()
       }),
-      listByNamespace: async () => []
+      list: async () => []
     } as never);
 
     await expect(service.markRead("event-1")).resolves.toMatchObject({ read: true });

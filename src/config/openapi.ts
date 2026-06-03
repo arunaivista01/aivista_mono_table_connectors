@@ -1,87 +1,32 @@
 export const openApiDocument = {
   openapi: "3.0.3",
   info: {
-    title: "Mono Table App API",
+    title: "Connector Registry API",
     version: "1.0.0",
     description:
-      "REST API for the mono-table registry model. Workflow, agent, and connector versions are stored in the single items table."
+      "Connector-only API. Public connector routes are thin aliases over items rows where type is connector. No connectors table exists."
   },
-  servers: [
-    {
-      url: "http://localhost:3000",
-      description: "Local development server"
-    }
-  ],
+  servers: [{ url: "http://localhost:3000", description: "Local development server" }],
   tags: [
     { name: "Health" },
     { name: "Catalog" },
     { name: "Registries" },
-    { name: "Items" },
+    { name: "Connectors" },
     { name: "Item Events" }
   ],
   paths: {
-    "/": {
-      get: {
-        tags: ["Health"],
-        summary: "API landing response",
-        responses: {
-          "200": {
-            description: "Service links",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/RootResponse" }
-              }
-            }
-          }
-        }
-      }
-    },
     "/health": {
       get: {
         tags: ["Health"],
         summary: "Health check",
-        responses: {
-          "200": {
-            description: "Service is healthy",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/HealthResponse" }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/catalog/agents": {
-      get: {
-        tags: ["Catalog"],
-        summary: "Return parsed catalog.yml",
-        responses: { "200": { $ref: "#/components/responses/DataObject" } }
+        responses: { "200": { description: "Service is healthy" } }
       }
     },
     "/api/catalog/connectors": {
       get: {
         tags: ["Catalog"],
-        summary: "Return parsed connector.yml",
+        summary: "Return parsed config/connector.yml",
         responses: { "200": { $ref: "#/components/responses/DataObject" } }
-      }
-    },
-    "/api/catalog/provider-models": {
-      get: {
-        tags: ["Catalog"],
-        summary: "Return provider model mappings",
-        parameters: [
-          {
-            name: "provider",
-            in: "query",
-            required: false,
-            schema: { type: "string", example: "aws_bedrock" }
-          }
-        ],
-        responses: {
-          "200": { $ref: "#/components/responses/DataObject" },
-          "404": { $ref: "#/components/responses/Error" }
-        }
       }
     },
     "/api/registries": {
@@ -90,11 +35,7 @@ export const openApiDocument = {
         summary: "Create registry",
         requestBody: {
           required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/CreateRegistryRequest" }
-            }
-          }
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRegistryRequest" } } }
         },
         responses: {
           "201": { $ref: "#/components/responses/RegistryData" },
@@ -104,20 +45,17 @@ export const openApiDocument = {
       },
       get: {
         tags: ["Registries"],
-        summary: "List active registries",
+        summary: "List registries",
         parameters: [
           { name: "include_deleted", in: "query", required: false, schema: { type: "boolean", example: false } }
         ],
-        responses: {
-          "200": { $ref: "#/components/responses/RegistryListData" },
-          "400": { $ref: "#/components/responses/Error" }
-        }
+        responses: { "200": { $ref: "#/components/responses/RegistryListData" } }
       }
     },
     "/api/registries/{id}": {
       get: {
         tags: ["Registries"],
-        summary: "Get registry by id",
+        summary: "Get registry",
         parameters: [{ $ref: "#/components/parameters/RegistryId" }],
         responses: {
           "200": { $ref: "#/components/responses/RegistryData" },
@@ -130,115 +68,152 @@ export const openApiDocument = {
         parameters: [{ $ref: "#/components/parameters/RegistryId" }],
         responses: {
           "200": { $ref: "#/components/responses/RegistryData" },
-          "404": { $ref: "#/components/responses/Error" },
           "409": { $ref: "#/components/responses/Error" }
         }
       }
     },
-    "/api/items": {
+    "/api/connectors": {
       post: {
-        tags: ["Items"],
-        summary: "Create item",
-        description: "Generates item id server-side and creates version 1 as DRAFT.",
+        tags: ["Connectors"],
+        summary: "Create or update connector",
+        description:
+          "Without id, creates a new connector version 1. With id, updates latest DRAFT/ERROR or creates a new DRAFT version from latest PUBLISHED. registry_id is required. dependencies must be []. sub_type_version is read from config/connector.yml.",
         requestBody: {
           required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/CreateItemRequest" }
-            }
-          }
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateConnectorRequest" } } }
         },
         responses: {
-          "201": { $ref: "#/components/responses/ItemData" },
-          "400": { $ref: "#/components/responses/Error" }
+          "200": { $ref: "#/components/responses/ConnectorMutation" },
+          "201": { $ref: "#/components/responses/ConnectorMutation" },
+          "400": { $ref: "#/components/responses/Error" },
+          "409": { $ref: "#/components/responses/Error" }
         }
       },
       get: {
-        tags: ["Items"],
-        summary: "List items",
+        tags: ["Connectors"],
+        summary: "List connectors",
+        description:
+          "registry_id is required. Supports status comma lists, top-level config_key JSONB search, status_detail contains search, and optional id.",
         parameters: [
-          { name: "registry_id", in: "query", schema: { type: "string", example: "reg_default" } },
-          { name: "type", in: "query", schema: { type: "string", enum: ["workflow", "agent", "connector"] } },
-          { name: "sub_type", in: "query", schema: { type: "string", example: "idp_agent" } },
+          { name: "registry_id", in: "query", required: true, schema: { type: "string", example: "reg_default" } },
+          { name: "id", in: "query", required: false, schema: { type: "string", example: "service_bus_a3f9" } },
           {
             name: "status",
             in: "query",
-            schema: { type: "string", enum: ["DRAFT", "PUBLISHING", "PUBLISHED", "ERROR", "DELETED"] }
+            required: false,
+            schema: { type: "string", example: "DRAFT,PUBLISHED" }
+          },
+          { name: "config_key", in: "query", required: false, schema: { type: "string", example: "namespace" } },
+          {
+            name: "status_detail",
+            in: "query",
+            required: false,
+            schema: { type: "string", example: "connection" }
           }
         ],
-        responses: { "200": { $ref: "#/components/responses/ItemListData" } }
+        responses: {
+          "200": { $ref: "#/components/responses/ConnectorListData" },
+          "400": { $ref: "#/components/responses/Error" }
+        }
       }
     },
-    "/api/items/{id}/{version}": {
+    "/api/connectors/{id}/versions": {
       get: {
-        tags: ["Items"],
-        summary: "Get one item version",
-        parameters: [{ $ref: "#/components/parameters/ItemId" }, { $ref: "#/components/parameters/ItemVersion" }],
+        tags: ["Connectors"],
+        summary: "List connector versions",
+        parameters: [
+          { $ref: "#/components/parameters/ConnectorId" },
+          { name: "registry_id", in: "query", required: true, schema: { type: "string", example: "reg_default" } }
+        ],
         responses: {
-          "200": { $ref: "#/components/responses/ItemData" },
+          "200": { $ref: "#/components/responses/ConnectorListData" },
+          "400": { $ref: "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/connectors/delete": {
+      post: {
+        tags: ["Connectors"],
+        summary: "Soft delete connector by body",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/DeleteConnectorRequest" } } }
+        },
+        responses: {
+          "200": { $ref: "#/components/responses/DeleteConnector" },
+          "409": { $ref: "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/connectors/{id}/{version}": {
+      get: {
+        tags: ["Connectors"],
+        summary: "Get connector by id/version/registry_id",
+        parameters: [
+          { $ref: "#/components/parameters/ConnectorId" },
+          { $ref: "#/components/parameters/ConnectorVersion" },
+          { name: "registry_id", in: "query", required: true, schema: { type: "string", example: "reg_default" } }
+        ],
+        responses: {
+          "200": { $ref: "#/components/responses/ConnectorData" },
           "404": { $ref: "#/components/responses/Error" }
         }
       },
       patch: {
-        tags: ["Items"],
-        summary: "Update draft or error item",
-        parameters: [{ $ref: "#/components/parameters/ItemId" }, { $ref: "#/components/parameters/ItemVersion" }],
+        tags: ["Connectors"],
+        summary: "Update DRAFT or ERROR connector",
+        description: "Merges config fields into existing config, validates with validate_schema, and keeps dependencies [].",
+        parameters: [{ $ref: "#/components/parameters/ConnectorId" }, { $ref: "#/components/parameters/ConnectorVersion" }],
         requestBody: {
           required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/UpdateItemRequest" }
-            }
-          }
+          content: { "application/json": { schema: { $ref: "#/components/schemas/UpdateConnectorRequest" } } }
         },
         responses: {
-          "200": { $ref: "#/components/responses/ItemData" },
+          "200": { $ref: "#/components/responses/ConnectorMutation" },
           "400": { $ref: "#/components/responses/Error" },
           "409": { $ref: "#/components/responses/Error" }
         }
       },
       delete: {
-        tags: ["Items"],
-        summary: "Soft delete draft or error item",
-        parameters: [{ $ref: "#/components/parameters/ItemId" }, { $ref: "#/components/parameters/ItemVersion" }],
+        tags: ["Connectors"],
+        summary: "Soft delete connector",
+        parameters: [
+          { $ref: "#/components/parameters/ConnectorId" },
+          { $ref: "#/components/parameters/ConnectorVersion" },
+          { name: "registry_id", in: "query", required: true, schema: { type: "string", example: "reg_default" } }
+        ],
         responses: {
-          "200": { $ref: "#/components/responses/ItemData" },
+          "200": { $ref: "#/components/responses/DeleteConnector" },
           "409": { $ref: "#/components/responses/Error" }
         }
       },
       post: {
-        tags: ["Items"],
-        summary: "Create draft from a published version",
-        parameters: [{ $ref: "#/components/parameters/ItemId" }, { $ref: "#/components/parameters/ItemVersion" }],
+        tags: ["Connectors"],
+        summary: "Create DRAFT connector version from PUBLISHED version",
+        parameters: [{ $ref: "#/components/parameters/ConnectorId" }, { $ref: "#/components/parameters/ConnectorVersion" }],
         requestBody: {
-          required: false,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/CreateFromVersionRequest" }
-            }
-          }
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateConnectorVersionRequest" } } }
         },
         responses: {
-          "201": { $ref: "#/components/responses/ItemData" },
+          "201": { $ref: "#/components/responses/ConnectorMutation" },
           "409": { $ref: "#/components/responses/Error" }
         }
       }
     },
-    "/api/items/{id}/{version}/publish": {
+    "/api/connectors/{id}/{version}/publish": {
       post: {
-        tags: ["Items"],
-        summary: "Simulate item publish",
-        parameters: [{ $ref: "#/components/parameters/ItemId" }, { $ref: "#/components/parameters/ItemVersion" }],
+        tags: ["Connectors"],
+        summary: "Simulate connector publish",
+        description:
+          "Requires registry_id. Immediately returns PUBLISHING, then simulates validation. runtime_ref remains null for connectors. publish_succeeded or publish_failed is written to item_events.",
+        parameters: [{ $ref: "#/components/parameters/ConnectorId" }, { $ref: "#/components/parameters/ConnectorVersion" }],
         requestBody: {
-          required: false,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/PublishRequest" }
-            }
-          }
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/PublishConnectorRequest" } } }
         },
         responses: {
-          "202": { $ref: "#/components/responses/ItemData" },
+          "202": { $ref: "#/components/responses/ConnectorMutation" },
           "409": { $ref: "#/components/responses/Error" }
         }
       }
@@ -246,21 +221,18 @@ export const openApiDocument = {
     "/api/item-events": {
       get: {
         tags: ["Item Events"],
-        summary: "List item events",
+        summary: "List connector publish outcome events",
         parameters: [
           { name: "include_read", in: "query", required: false, schema: { type: "boolean", example: false } },
           { name: "user_id", in: "query", required: false, schema: { type: "string", example: "beta_user" } }
         ],
-        responses: {
-          "200": { $ref: "#/components/responses/ItemEventListData" },
-          "400": { $ref: "#/components/responses/Error" }
-        }
+        responses: { "200": { $ref: "#/components/responses/ItemEventListData" } }
       }
     },
     "/api/item-events/{id}": {
       patch: {
         tags: ["Item Events"],
-        summary: "Mark an item event as read",
+        summary: "Mark an event as read",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
         responses: {
           "200": { $ref: "#/components/responses/ItemEventData" },
@@ -279,8 +251,13 @@ export const openApiDocument = {
   components: {
     parameters: {
       RegistryId: { name: "id", in: "path", required: true, schema: { type: "string", example: "reg_default" } },
-      ItemId: { name: "id", in: "path", required: true, schema: { type: "string", example: "idp_agent_a3f9" } },
-      ItemVersion: { name: "version", in: "path", required: true, schema: { type: "integer", example: 1 } }
+      ConnectorId: {
+        name: "id",
+        in: "path",
+        required: true,
+        schema: { type: "string", example: "service_bus_a3f9" }
+      },
+      ConnectorVersion: { name: "version", in: "path", required: true, schema: { type: "integer", example: 1 } }
     },
     responses: {
       DataObject: {
@@ -299,17 +276,25 @@ export const openApiDocument = {
           }
         }
       },
-      ItemData: {
-        description: "Item response",
-        content: { "application/json": { schema: { type: "object", properties: { data: { $ref: "#/components/schemas/Item" } } } } }
+      ConnectorData: {
+        description: "Connector response",
+        content: { "application/json": { schema: { type: "object", properties: { data: { $ref: "#/components/schemas/Connector" } } } } }
       },
-      ItemListData: {
-        description: "Item list response",
+      ConnectorListData: {
+        description: "Connector list response",
         content: {
           "application/json": {
-            schema: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Item" } } } }
+            schema: { type: "object", properties: { data: { type: "array", items: { $ref: "#/components/schemas/Connector" } } } }
           }
         }
+      },
+      ConnectorMutation: {
+        description: "Connector mutation response",
+        content: { "application/json": { schema: { $ref: "#/components/schemas/ConnectorMutation" } } }
+      },
+      DeleteConnector: {
+        description: "Connector delete response",
+        content: { "application/json": { schema: { $ref: "#/components/schemas/DeleteConnectorResponse" } } }
       },
       ItemEventData: {
         description: "Item event response",
@@ -331,15 +316,6 @@ export const openApiDocument = {
       }
     },
     schemas: {
-      HealthResponse: { type: "object", properties: { status: { type: "string", example: "ok" } } },
-      RootResponse: {
-        type: "object",
-        properties: {
-          status: { type: "string", example: "ok" },
-          service: { type: "string", example: "mono_table_app" },
-          links: { type: "object", additionalProperties: { type: "string" } }
-        }
-      },
       Registry: {
         type: "object",
         properties: {
@@ -349,27 +325,107 @@ export const openApiDocument = {
           status: { type: "string", enum: ["ACTIVE", "DELETED"] }
         }
       },
-      Item: {
+      Connector: {
         type: "object",
         properties: {
           id: { type: "string" },
           version: { type: "integer" },
           name: { type: "string" },
           description: { type: "string", nullable: true },
-          type: { type: "string", enum: ["workflow", "agent", "connector"] },
-          sub_type: { type: "string" },
+          type: { type: "string", enum: ["connector"] },
+          sub_type: { type: "string", enum: ["service-bus", "mcp", "custom"] },
           registry_id: { type: "string" },
           sub_type_version: { type: "integer" },
           status: { type: "string", enum: ["DRAFT", "PUBLISHING", "PUBLISHED", "ERROR", "DELETED"] },
           config: { type: "object" },
-          dependencies: { type: "array", items: { $ref: "#/components/schemas/Dependency" } },
+          dependencies: { type: "array", maxItems: 0 },
           runtime_ref: { type: "string", nullable: true },
-          status_detail: { type: "string", nullable: true },
-          author: { type: "string" },
-          published_by: { type: "string", nullable: true },
-          published_at: { type: "string", format: "date-time", nullable: true },
-          created_at: { type: "string", format: "date-time" },
-          updated_at: { type: "string", format: "date-time" }
+          status_detail: { type: "string", nullable: true }
+        }
+      },
+      ConnectorMutation: {
+        type: "object",
+        required: ["id", "version", "registry_id", "status", "sub_type", "sub_type_version"],
+        properties: {
+          id: { type: "string" },
+          version: { type: "integer" },
+          registry_id: { type: "string" },
+          status: { type: "string" },
+          sub_type: { type: "string" },
+          sub_type_version: { type: "integer" }
+        }
+      },
+      DeleteConnectorResponse: {
+        allOf: [
+          { $ref: "#/components/schemas/ConnectorMutation" },
+          { type: "object", properties: { message: { type: "string", example: "Deleted" } } }
+        ]
+      },
+      CreateRegistryRequest: {
+        type: "object",
+        required: ["id", "name"],
+        properties: {
+          id: { type: "string", example: "reg_demo" },
+          name: { type: "string", example: "Demo Registry" },
+          author: { type: "string", example: "beta_user" }
+        }
+      },
+      CreateConnectorRequest: {
+        type: "object",
+        required: ["registry_id", "name", "sub_type", "config"],
+        properties: {
+          id: { type: "string", example: "service_bus_a3f9" },
+          registry_id: { type: "string", example: "reg_default" },
+          name: { type: "string", example: "Claims Service Bus" },
+          description: { type: "string", example: "Azure Service Bus connector." },
+          type: { type: "string", enum: ["connector"] },
+          sub_type: { type: "string", enum: ["service-bus", "mcp", "custom"], example: "service-bus" },
+          author: { type: "string", example: "beta_user" },
+          config: {
+            type: "object",
+            example: {
+              namespace: "claims-servicebus.servicebus.windows.net",
+              topic: "claims-inbound",
+              auth: { type: "managed_identity" }
+            }
+          },
+          dependencies: { type: "array", maxItems: 0, example: [] }
+        }
+      },
+      UpdateConnectorRequest: {
+        type: "object",
+        required: ["registry_id"],
+        properties: {
+          registry_id: { type: "string", example: "reg_default" },
+          name: { type: "string", example: "Updated Connector" },
+          description: { type: "string", nullable: true },
+          config: { type: "object", example: { topic: "claims-updated" } },
+          dependencies: { type: "array", maxItems: 0, example: [] }
+        }
+      },
+      DeleteConnectorRequest: {
+        type: "object",
+        required: ["id", "version", "registry_id"],
+        properties: {
+          id: { type: "string", example: "service_bus_a3f9" },
+          version: { type: "integer", example: 1 },
+          registry_id: { type: "string", example: "reg_default" }
+        }
+      },
+      CreateConnectorVersionRequest: {
+        type: "object",
+        required: ["registry_id"],
+        properties: {
+          registry_id: { type: "string", example: "reg_default" },
+          author: { type: "string", example: "beta_user" }
+        }
+      },
+      PublishConnectorRequest: {
+        type: "object",
+        required: ["registry_id"],
+        properties: {
+          registry_id: { type: "string", example: "reg_default" },
+          user_id: { type: "string", example: "beta_user" }
         }
       },
       ItemEvent: {
@@ -383,62 +439,6 @@ export const openApiDocument = {
           message: { type: "string" },
           read: { type: "boolean" },
           created_at: { type: "string", format: "date-time" }
-        }
-      },
-      Dependency: {
-        type: "object",
-        required: ["id", "version"],
-        properties: {
-          id: { type: "string", example: "idp_agent_a3f9" },
-          version: { type: "integer", example: 1 }
-        }
-      },
-      CreateRegistryRequest: {
-        type: "object",
-        required: ["id", "name"],
-        properties: {
-          id: { type: "string", example: "reg_demo" },
-          name: { type: "string", example: "Demo Registry" },
-          author: { type: "string", example: "beta_user" }
-        }
-      },
-      CreateItemRequest: {
-        type: "object",
-        required: ["name", "type", "sub_type", "registry_id", "config"],
-        properties: {
-          name: { type: "string", example: "New IDP Agent" },
-          description: { type: "string", example: "Extracts fields from documents." },
-          type: { type: "string", enum: ["workflow", "agent", "connector"], example: "agent" },
-          sub_type: { type: "string", example: "idp_agent" },
-          registry_id: { type: "string", example: "reg_default" },
-          author: { type: "string", example: "beta_user" },
-          config: {
-            type: "object",
-            example: { schema_ids: ["insurance_claim_schema"], model_id: "claude-haiku-4-5" }
-          },
-          dependencies: { type: "array", items: { $ref: "#/components/schemas/Dependency" }, example: [] }
-        }
-      },
-      UpdateItemRequest: {
-        type: "object",
-        properties: {
-          name: { type: "string", example: "Updated IDP Agent" },
-          description: { type: "string", nullable: true, example: "Updated draft description." },
-          config: { type: "object" },
-          dependencies: { type: "array", items: { $ref: "#/components/schemas/Dependency" } }
-        }
-      },
-      CreateFromVersionRequest: {
-        type: "object",
-        properties: {
-          registry_id: { type: "string", example: "reg_insurance" },
-          author: { type: "string", example: "beta_user" }
-        }
-      },
-      PublishRequest: {
-        type: "object",
-        properties: {
-          user_id: { type: "string", example: "beta_user" }
         }
       },
       ErrorResponse: {

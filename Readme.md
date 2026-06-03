@@ -1,48 +1,42 @@
-# Mono Table App
+# Connector Registry API
 
-Backend app for the new mono-table item model. Workflows, agents, and connectors are stored as versioned rows in one `items` table. Registries are UI groupings, and item subtype definitions come from static YAML files.
+Connector-only backend built on the mono-table `items` persistence model. The public API surface is `/api/connectors`; connector rows are stored in `items` with `type = 'connector'`.
 
-The registry and item schemas no longer include a namespace field. Registry, item, and event APIs list globally, with explicit filters only for registry, type, subtype, status, read state, and user where supported.
+There is no `connectors` table and no legacy registry/item mapping table. Agents and workflows are out of active scope.
 
-## Features
+## Active Features
 
-- PostgreSQL raw SQL schema
-- Dummy seed data
-- Static YAML catalog and connector config
-- AJV config validation
-- Registry APIs
-- Versioned item APIs
-- Create-from-version API
-- Publish simulation API
-- Item event APIs
-- Catalog APIs
-- Swagger UI for browsing and trying APIs
+- Connector CRUD and versioning through `/api/connectors`
+- Connector publish simulation
+- Connector config validation against `config/connector.yml`
+- `validate_schema(config, schema)` backed by AJV
+- Raw PostgreSQL migration for `registries`, `items`, and `item_events`
+- Connector-only seed data
+- Swagger UI at `/api-docs`
+- Item events as publish outcome logs
 
-## Architecture Diagram
+## Architecture
 
 ```mermaid
 flowchart LR
   Client["Client/API Consumer"] --> Routes["Express Routes"]
-  Routes --> Controllers["Controllers"]
-  Controllers --> Services["Services"]
-  Services --> Repositories["Repositories"]
-  Repositories --> PostgreSQL["PostgreSQL"]
-  Services --> CatalogLoader["Catalog Loader"]
-  CatalogLoader --> CatalogYml["config/catalog.yml"]
-  CatalogLoader --> ConnectorYml["config/connector.yml"]
-  CatalogLoader --> ProviderYml["config/provider_model_mappings.yml"]
+  Routes --> ConnectorController["Connector Controller"]
+  ConnectorController --> ConnectorService["Connector Service"]
+  ConnectorService --> ItemsRepository["Items Repository"]
+  ItemsRepository --> PostgreSQL["PostgreSQL"]
+  ConnectorController --> ValidationService["Validation Service"]
+  ValidationService --> ConnectorYml["config/connector.yml"]
 ```
 
-## Data Model Diagram
+## Data Model
 
 ```mermaid
 flowchart LR
-  Registries["registries<br/>id PK"] -. "items.registry_id soft reference" .-> Items["items<br/>PK (id, version)<br/>config JSONB<br/>dependencies JSONB"]
-  Items --> Events["item_events<br/>FK (item_id, item_version)"]
-  Items -. "dependencies JSONB self-reference concept" .-> Items
+  Registries["registries"] -. "registry_id soft reference" .-> Items["items where type = connector<br/>PK (id, version)<br/>dependencies JSONB, connector rule = []"]
+  Items --> Events["item_events<br/>publish_succeeded / publish_failed"]
 ```
 
-## Lifecycle Diagram
+## Connector Lifecycle
 
 ```mermaid
 stateDiagram-v2
@@ -55,53 +49,61 @@ stateDiagram-v2
   ERROR --> DELETED
 ```
 
-## Publish Flow Diagram
+## Publish Flow
 
 ```mermaid
 flowchart TD
-  Request["POST /api/items/:id/:version/publish"] --> SetPublishing["Set status PUBLISHING"]
-  SetPublishing --> Accepted["Return 202 Accepted"]
-  SetPublishing --> ConfigValidation["Validate config schema"]
-  ConfigValidation --> DependencyValidation["Validate dependencies"]
-  DependencyValidation --> Success{"Success?"}
-  Success -->|yes| Published["Set PUBLISHED and runtime_ref"]
-  Success -->|no| Error["Set ERROR and status_detail"]
-  Published --> SuccessEvent["Insert publish_succeeded item_events row"]
-  Error --> FailureEvent["Insert publish_failed item_events row"]
+  Request["POST /api/connectors/{id}/{version}/publish"] --> Registry["Require registry_id"]
+  Registry --> Validate["validate_schema using config/connector.yml"]
+  Validate --> Dependencies["Verify dependencies = []"]
+  Dependencies --> Publishing["Set PUBLISHING and return 202"]
+  Publishing --> Simulated["Simulated validation"]
+  Simulated --> Result{"Failure flag?"}
+  Result -->|no| Published["Set PUBLISHED, runtime_ref remains null"]
+  Result -->|yes| Error["Set ERROR and status_detail"]
+  Published --> SuccessEvent["item_events publish_succeeded"]
+  Error --> FailureEvent["item_events publish_failed"]
 ```
 
-## Create-From-Version Flow Diagram
+## Create And Version Flow
 
 ```mermaid
 flowchart TD
-  Source["PUBLISHED source item"] --> MaxVersion["Calculate MAX(version) + 1"]
-  MaxVersion --> CopyFields["Copy type, subtype, config, dependencies, display fields"]
-  CopyFields --> Registry["Resolve target registry"]
-  Registry --> Draft["Create DRAFT new version"]
+  NoId["POST /api/connectors without id"] --> NewV1["Generate id, create DRAFT v1"]
+  WithId["POST /api/connectors with id"] --> Latest{"Latest status"}
+  Latest -->|DRAFT or ERROR| UpdateSame["Update same version"]
+  Latest -->|PUBLISHED| NewVersion["Create DRAFT v + 1"]
+  Explicit["POST /api/connectors/{id}/{version}"] --> FromPublished["Create from PUBLISHED source"]
 ```
 
 ## API List
 
-- `GET /`
 - `GET /health`
 - `GET /api-docs`
 - `GET /openapi.json`
+- `GET /api/catalog/connectors`
 - `POST /api/registries`
 - `GET /api/registries`
-- `GET /api/registries/:id`
-- `DELETE /api/registries/:id`
-- `POST /api/items`
-- `GET /api/items`
-- `GET /api/items/:id/:version`
-- `PATCH /api/items/:id/:version`
-- `DELETE /api/items/:id/:version`
-- `POST /api/items/:id/:version`
-- `POST /api/items/:id/:version/publish`
+- `GET /api/registries/{id}`
+- `DELETE /api/registries/{id}`
+- `POST /api/connectors`
+- `GET /api/connectors?registry_id=reg_default`
+- `GET /api/connectors/{id}/{version}?registry_id=reg_default`
+- `GET /api/connectors/{id}/versions?registry_id=reg_default`
+- `PATCH /api/connectors/{id}/{version}`
+- `DELETE /api/connectors/{id}/{version}?registry_id=reg_default`
+- `POST /api/connectors/delete`
+- `POST /api/connectors/{id}/{version}`
+- `POST /api/connectors/{id}/{version}/publish`
 - `GET /api/item-events`
-- `PATCH /api/item-events/:id`
+- `PATCH /api/item-events/{id}`
+
+Removed from active public API:
+
+- `GET /`
 - `GET /api/catalog/agents`
-- `GET /api/catalog/connectors`
 - `GET /api/catalog/provider-models`
+- generic `/api/items` routes
 
 ## Setup
 
@@ -109,117 +111,103 @@ flowchart TD
 cd C:\Users\258746\Desktop\mono_table_app
 npm install
 Copy-Item .env.example .env
-```
-
-Create a PostgreSQL database:
-
-```powershell
-createdb mono_table_app
-```
-
-Run migration and seed:
-
-```powershell
 npm run db:reset
-```
-
-Start the app:
-
-```powershell
 npm run dev
 ```
 
-Open Swagger UI:
+## Podman
 
-[http://localhost:3000/api-docs](http://localhost:3000/api-docs)
+Run the full container stack:
 
-## Environment Variables
-
-```text
-PORT=3000
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/mono_table_app
-NODE_ENV=development
-ACTIVE_PROVIDER=aws_bedrock
+```powershell
+cd C:\Users\258746\Desktop\mono_table_app
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-up.ps1
 ```
 
-## Test Instructions
+This builds `itemregistry-api:local`, starts a PostgreSQL 16 container, resets/seeds the app tables, and runs the API at [http://localhost:3000](http://localhost:3000).
+
+Stop containers:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-down.ps1
+```
+
+## Test
 
 ```powershell
 npm run build
 npm test
 ```
 
-## Sample Curl Workflow
+## Swagger
+
+Open:
+
+[http://localhost:3000/api-docs](http://localhost:3000/api-docs)
+
+OpenAPI JSON:
+
+[http://localhost:3000/openapi.json](http://localhost:3000/openapi.json)
+
+## Connector Curl Workflow
 
 ```powershell
 curl.exe http://localhost:3000/health
 
-curl.exe http://localhost:3000/openapi.json
-
-curl.exe "http://localhost:3000/api/registries"
-
-curl.exe -X POST http://localhost:3000/api/items `
-  -H "Content-Type: application/json" `
-  -d "{\"name\":\"New IDP Agent\",\"description\":\"Extracts fields from documents.\",\"type\":\"agent\",\"sub_type\":\"idp_agent\",\"registry_id\":\"reg_default\",\"config\":{\"schema_ids\":[\"insurance_claim_schema\"],\"model_id\":\"claude-haiku-4-5\"},\"dependencies\":[]}"
-
-curl.exe http://localhost:3000/api/items/idp_agent_a3f9/1
-
-curl.exe -X POST http://localhost:3000/api/items/idp_agent_a3f9/1/publish `
-  -H "Content-Type: application/json" `
-  -d "{\"user_id\":\"beta_user\"}"
-
-curl.exe -X POST http://localhost:3000/api/items/idp_agent_a3f9/1 `
-  -H "Content-Type: application/json" `
-  -d "{\"registry_id\":\"reg_insurance\",\"author\":\"beta_user\"}"
-
-curl.exe -X PATCH http://localhost:3000/api/items/idp_agent_a3f9/2 `
-  -H "Content-Type: application/json" `
-  -d "{\"description\":\"Updated draft description.\"}"
-
-curl.exe "http://localhost:3000/api/item-events"
-
-curl.exe -X PATCH http://localhost:3000/api/item-events/<event_id>
-
-curl.exe http://localhost:3000/api/catalog/agents
 curl.exe http://localhost:3000/api/catalog/connectors
-curl.exe http://localhost:3000/api/catalog/provider-models
+
+curl.exe -X POST http://localhost:3000/api/registries `
+  -H "Content-Type: application/json" `
+  -d "{\"id\":\"reg_demo\",\"name\":\"Demo Registry\",\"author\":\"beta_user\"}"
+
+curl.exe -X POST http://localhost:3000/api/connectors `
+  -H "Content-Type: application/json" `
+  -d "{\"registry_id\":\"reg_demo\",\"name\":\"Claims Service Bus\",\"sub_type\":\"service-bus\",\"config\":{\"namespace\":\"claims.servicebus.windows.net\",\"topic\":\"claims\",\"auth\":{\"type\":\"managed_identity\"}}}"
+
+curl.exe "http://localhost:3000/api/connectors?registry_id=reg_demo"
+
+curl.exe "http://localhost:3000/api/connectors/service_bus_conn_x7k2/1?registry_id=reg_default"
+
+curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1/publish `
+  -H "Content-Type: application/json" `
+  -d "{\"registry_id\":\"reg_default\",\"user_id\":\"beta_user\"}"
+
+curl.exe "http://localhost:3000/api/connectors/service_bus_conn_x7k2/versions?registry_id=reg_default"
+
+curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1 `
+  -H "Content-Type: application/json" `
+  -d "{\"registry_id\":\"reg_default\"}"
+
+curl.exe -X PATCH http://localhost:3000/api/connectors/mcp_connector_m1/1 `
+  -H "Content-Type: application/json" `
+  -d "{\"registry_id\":\"reg_default\",\"config\":{\"url\":\"https://mcp.example.internal/v2\"}}"
+
+curl.exe -X DELETE "http://localhost:3000/api/connectors/mcp_connector_m1/1?registry_id=reg_default"
+
+curl.exe http://localhost:3000/api/item-events
 ```
 
 ## Feature Matrix
 
 | Feature | Status | Endpoint/File |
 |---|---|---|
+| Connector APIs | Complete | `/api/connectors` |
+| Connector catalog | Complete | `/api/catalog/connectors` |
 | Registry APIs | Complete | `/api/registries` |
-| Item APIs | Complete | `/api/items` |
-| Create from version | Complete | `POST /api/items/:id/:version` |
-| Publish simulation | Complete | `POST /api/items/:id/:version/publish` |
-| YAML validation | Complete | `config/*.yml` |
-| Item events | Complete | `/api/item-events` |
-| Catalog APIs | Complete | `/api/catalog/*` |
+| Publish simulation | Complete | `/api/connectors/{id}/{version}/publish` |
+| Publish outcome events | Complete | `/api/item-events` |
 | Swagger UI | Complete | `/api-docs` |
-| OpenAPI document | Complete | `/openapi.json` |
-| SSE stream | Out of scope | `/api/item-events/stream` |
+| Podman container stack | Complete | `Containerfile`, `scripts/podman-up.ps1` |
+| Agent/workflow APIs | Out of active scope | Not exposed |
 
-## Traceability Matrix
+## Traceability
 
-| Requirement | Implementation | Test/Validation |
+| Requirement | Implementation | Validation |
 |---|---|---|
-| Create `registries` table | `migrations/001_init.sql` | `npm run db:migrate` |
-| Create `items` table | `migrations/001_init.sql` | `npm run db:migrate` |
-| Create `item_events` table | `migrations/001_init.sql` | `npm run db:migrate` |
-| Seed dummy data | `seeds/seed.sql` | `npm run db:seed` |
-| Validate config from YAML | `src/services/validation.service.ts` | `tests/validation.test.ts` |
-| Create item with generated ID | `src/services/items.service.ts` | `tests/items.service.test.ts` |
-| Create from PUBLISHED version | `src/services/items.service.ts` | `tests/items.service.test.ts` |
-| Simulate publish | `src/services/publish.service.ts` | `tests/publish.service.test.ts` |
-| Create publish event | `src/services/publish.service.ts` | `tests/publish.service.test.ts` |
-| Catalog endpoints return YAML | `src/controllers/catalog.controller.ts` | `tests/app.test.ts` |
-| Swagger UI available | `src/routes/docs.routes.ts` | `tests/app.test.ts` |
-| OpenAPI JSON available | `src/config/openapi.ts` | `tests/app.test.ts` |
-
-## Known Limitations
-
-- Publish is simulated only.
-- No authentication or authorization beyond request `user_id`.
-- No SSE stream endpoint.
-- Full PostgreSQL integration tests are manual in this version.
+| No connectors table | `migrations/001_init.sql` | schema review |
+| Store connectors in `items` | `src/services/connectors.service.ts` | connector service tests |
+| Require `registry_id` | `connectors.service.ts` | tests |
+| Enforce dependencies `[]` | `validation.service.ts` | tests |
+| Validate YAML schema | `validate_schema` | validation tests |
+| Publish writes events | `connectors.service.ts` | tests |
+| Swagger connector-only | `src/config/openapi.ts` | app tests |

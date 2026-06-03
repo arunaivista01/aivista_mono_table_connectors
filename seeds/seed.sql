@@ -12,90 +12,10 @@ VALUES
     'ACTIVE'
 ),
 (
-    'reg_insurance',
-    'Insurance Workflows',
+    'reg_integrations',
+    'Integration Connectors',
     'beta_user',
     'ACTIVE'
-);
-
-INSERT INTO items (
-    id,
-    version,
-    name,
-    description,
-    type,
-    sub_type,
-    registry_id,
-    sub_type_version,
-    status,
-    config,
-    dependencies,
-    runtime_ref,
-    status_detail,
-    author,
-    published_by,
-    published_at
-)
-VALUES (
-    'idp_agent_a3f9',
-    1,
-    'IDP Agent',
-    'Extracts structured fields from documents using OCR and an LLM.',
-    'agent',
-    'idp_agent',
-    'reg_default',
-    1,
-    'PUBLISHED',
-    '{
-        "schema_ids": ["insurance_claim_schema"],
-        "model_id": "claude-haiku-4-5"
-    }'::jsonb,
-    '[]'::jsonb,
-    'arn:aws:bedrock-agentcore:demo:idp-agent',
-    NULL,
-    'beta_user',
-    'beta_user',
-    now()
-);
-
-INSERT INTO items (
-    id,
-    version,
-    name,
-    description,
-    type,
-    sub_type,
-    registry_id,
-    sub_type_version,
-    status,
-    config,
-    dependencies,
-    runtime_ref,
-    status_detail,
-    author,
-    published_by,
-    published_at
-)
-VALUES (
-    'rule_validator_b2c3',
-    1,
-    'Rule Validator',
-    'Validates extracted data against business rules.',
-    'agent',
-    'rule_validator',
-    'reg_default',
-    1,
-    'PUBLISHED',
-    '{
-        "model_id": "claude-sonnet-4-6",
-        "rule_set_ids": ["claim_rules_v1"]
-    }'::jsonb,
-    '[]'::jsonb,
-    'arn:aws:bedrock-agentcore:demo:rule-validator',
-    NULL,
-    'beta_user',
-    'beta_user',
-    now()
 );
 
 INSERT INTO items (
@@ -204,45 +124,23 @@ INSERT INTO items (
     published_at
 )
 VALUES (
-    'claims_workflow_x9z1',
+    'custom_connector_c9d1',
     1,
-    'Claims Intake Workflow',
-    'Demo workflow that extracts and validates insurance claim data.',
-    'workflow',
-    'workflow',
-    'reg_insurance',
+    'Claims API Connector',
+    'Custom HTTP connector for a claims service API.',
+    'connector',
+    'custom',
+    'reg_integrations',
     1,
     'DRAFT',
     '{
-        "nodes": [
-            {
-                "id": "extract",
-                "item_id": "idp_agent_a3f9",
-                "item_version": 1
-            },
-            {
-                "id": "validate",
-                "item_id": "rule_validator_b2c3",
-                "item_version": 1
-            }
-        ],
-        "edges": [
-            {
-                "from": "extract",
-                "to": "validate"
-            }
-        ]
+        "endpoint_url": "https://claims.example.internal",
+        "invocation_mode": "http_request",
+        "method": "POST",
+        "path": "/claims",
+        "auth_scheme": "none"
     }'::jsonb,
-    '[
-        {
-            "id": "idp_agent_a3f9",
-            "version": 1
-        },
-        {
-            "id": "rule_validator_b2c3",
-            "version": 1
-        }
-    ]'::jsonb,
+    '[]'::jsonb,
     NULL,
     NULL,
     'beta_user',
@@ -260,18 +158,10 @@ INSERT INTO item_events (
 )
 VALUES
 (
-    'idp_agent_a3f9',
+    'service_bus_conn_x7k2',
     1,
     'beta_user',
     'publish_succeeded',
-    'IDP Agent published successfully.',
-    false
-),
-(
-    'rule_validator_b2c3',
-    1,
-    'beta_user',
-    'publish_succeeded',
-    'Rule Validator published successfully.',
+    'Connector published successfully',
     false
 );

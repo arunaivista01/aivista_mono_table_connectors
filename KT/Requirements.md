@@ -2,15 +2,15 @@
 
 ## App Scope
 
-Build a functional backend app in `C:\Users\258746\Desktop\mono_table_app` using Node.js, TypeScript, Express.js, PostgreSQL, raw SQL migrations, `pg`, AJV, `js-yaml`, and `dotenv`.
+Build a functional connector-only backend app in `C:\Users\258746\Desktop\mono_table_app` using Node.js, TypeScript, Express.js, PostgreSQL, raw SQL migrations, `pg`, AJV, `js-yaml`, and `dotenv`.
 
-The app implements the new mono-table / single `items` table model. It must not create or use old tables such as `registry_items`, `workflow_definitions`, `agent_catalog`, or `catalog_items`.
+The app keeps the mono-table model. Connectors are stored in the versioned `items` table with `type = 'connector'`; the public item API surface is `/api/connectors`.
 
 ## Business Requirement Summary
 
-The system stores all workflow, agent, and connector versions in one versioned `items` table. Registries remain a UI grouping surface. Catalog and connector subtype definitions are static YAML files loaded at server startup and used for config validation.
+The system stores connector versions in one versioned `items` table. Registries remain a UI grouping surface. Connector subtype definitions are static YAML files loaded at server startup and used for config validation.
 
-The current requirement removes the namespace field from the database schema, API contract, tests, Swagger UI, and documentation.
+The namespace field remains removed from the database schema, API contract, tests, Swagger UI, and documentation.
 
 ## Exact Table Requirements
 
@@ -39,6 +39,7 @@ Required indexes:
 
 Forbidden tables:
 
+- `connectors`
 - `registry_items`
 - `workflow_definitions`
 - `agent_catalog`
@@ -48,29 +49,56 @@ Forbidden tables:
 
 Required files:
 
-- `config/catalog.yml`
 - `config/connector.yml`
-- `config/provider_model_mappings.yml`
+
+Active public catalog:
+
+- `config/connector.yml`
 
 Forbidden file names:
 
-- `config/catalog.yaml`
 - `config/connector.yaml`
-- `config/provider_model_mappings.yaml`
 
 ## Functional Requirements
 
 - Health endpoint returns `{ "status": "ok" }`.
 - Registry APIs create, list, get, and soft delete registries.
-- Item APIs create, list, get, update, soft delete, create from version, and publish items.
-- Item IDs are generated server-side from `sub_type + "_" + random suffix`.
-- New items always start at `version = 1` and `status = DRAFT`.
-- Create-from-version only works from `PUBLISHED` source items.
+- Connector APIs create, list, get, update, soft delete, create from version, and publish connectors.
+- Connector records persist in `items` with `type = 'connector'`.
+- There must be no `connectors` table.
+- Connector IDs are generated server-side from `sub_type + "_" + random suffix` when no ID is supplied.
+- New connectors always start at `version = 1` and `status = DRAFT`.
+- Creating with an existing connector ID updates latest `DRAFT` or `ERROR`, creates a new draft from latest `PUBLISHED`, and rejects latest `PUBLISHING` or `DELETED`.
+- Create-from-version only works from `PUBLISHED` source connectors.
 - Publish sets `PUBLISHING`, returns `202`, then asynchronously simulates publish success or failure.
 - Publish success/failure writes `item_events`.
-- Catalog APIs return parsed YAML.
-- Swagger UI exposes all public API routes.
+- Publish success leaves connector `runtime_ref` as `NULL`.
+- Connector catalog API returns parsed connector YAML.
+- Swagger UI exposes only the active public API routes.
 - OpenAPI JSON is available for tooling.
+
+## Connector API Requirements
+
+All connector APIs require `registry_id` in the query string or request body, depending on the route.
+
+Required routes:
+
+- `POST /api/connectors`
+- `GET /api/connectors`
+- `GET /api/connectors/:id/:version`
+- `GET /api/connectors/:id/versions`
+- `PATCH /api/connectors/:id/:version`
+- `DELETE /api/connectors/:id/:version`
+- `POST /api/connectors/delete`
+- `POST /api/connectors/:id/:version`
+- `POST /api/connectors/:id/:version/publish`
+
+Removed public routes:
+
+- `GET /`
+- `GET /api/catalog/agents`
+- `GET /api/catalog/provider-models`
+- all generic `/api/items` routes
 
 ## Non-Functional Requirements
 
@@ -79,38 +107,38 @@ Forbidden file names:
 - Keep table names, column names, data types, constraints, and index names exact.
 - Keep layers clean: routes, controllers, services, repositories, middleware, and types.
 - Do not put real secrets in source files.
+- Keep Swagger connector-only.
+- Keep documentation connector-only.
 
 ## Validation Requirements
 
 - Registry creation requires `id` and `name`.
-- All item create operations require an `ACTIVE` registry.
-- Agent subtypes must exist in `config/catalog.yml`.
+- All connector create/update/publish operations require an `ACTIVE` registry.
 - Connector subtypes must exist in `config/connector.yml`.
-- Workflow subtype must be exactly `workflow`.
-- Item `config` must validate against the correct schema.
-- `dependencies` must be an array of `{ id, version }`.
-- Publish-time dependencies must exist and be `PUBLISHED`.
+- Connector config must validate against the correct connector schema.
+- Export `validate_schema(config, schema)` from the validation service.
+- Connector dependencies must always be `[]`.
+- Caller-provided `sub_type_version` is rejected for connector APIs.
 
-## API Requirements
+## Kept API Requirements
 
-- `GET /`
 - `GET /health`
 - `GET /api-docs`
 - `GET /openapi.json`
-- `GET /api/catalog/agents`
 - `GET /api/catalog/connectors`
-- `GET /api/catalog/provider-models`
 - `POST /api/registries`
 - `GET /api/registries`
 - `GET /api/registries/:id`
 - `DELETE /api/registries/:id`
-- `POST /api/items`
-- `GET /api/items`
-- `GET /api/items/:id/:version`
-- `PATCH /api/items/:id/:version`
-- `DELETE /api/items/:id/:version`
-- `POST /api/items/:id/:version`
-- `POST /api/items/:id/:version/publish`
+- `POST /api/connectors`
+- `GET /api/connectors`
+- `GET /api/connectors/:id/:version`
+- `GET /api/connectors/:id/versions`
+- `PATCH /api/connectors/:id/:version`
+- `DELETE /api/connectors/:id/:version`
+- `POST /api/connectors/delete`
+- `POST /api/connectors/:id/:version`
+- `POST /api/connectors/:id/:version/publish`
 - `GET /api/item-events`
 - `PATCH /api/item-events/:id`
 
@@ -124,17 +152,23 @@ Forbidden file names:
 - dynamic connector YAML uploads
 - production-grade queue infrastructure
 - SSE stream endpoint
+- public workflow APIs
+- public agent APIs
+- public provider-model APIs
+- generic public item APIs
 
 ## Acceptance Criteria
 
 - Project exists under `C:\Users\258746\Desktop\mono_table_app`.
 - Raw migration creates exactly the three documented tables.
-- Seed data matches the mono-table model.
+- Seed data is connector-only.
 - YAML files exist with `.yml` names.
-- YAML files load at startup.
-- APIs are implemented under the requested paths.
-- Item config validation uses YAML schemas or the workflow schema.
-- Dependency publish checks enforce existence and published status.
+- Connector YAML loads at startup.
+- Public APIs are implemented under the requested connector paths.
+- Generic `/api/items` routes are not mounted.
+- Agent and provider-model catalog routes are not mounted.
+- Connector config validation uses YAML schemas.
+- Connector dependencies always resolve to `[]`.
 - Publish simulation creates success/failure events.
 - Documentation files exist with setup, runbook, diagrams, and traceability.
-- Swagger UI is available at `/api-docs`.
+- Swagger UI is available at `/api-docs` and documents the connector-only API.

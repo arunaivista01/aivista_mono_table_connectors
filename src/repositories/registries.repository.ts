@@ -62,13 +62,13 @@ export class RegistriesRepository {
     return result.rows[0] ?? null;
   }
 
-  async findBlockingWorkflow(registryId: string) {
+  async findBlockingConnector(registryId: string) {
     const result = await query<Pick<Registry, "id"> & { version: number; name: string; status: string }>(
       `
       SELECT id, version, name, status
       FROM items
       WHERE registry_id = $1
-        AND type = 'workflow'
+        AND type = 'connector'
         AND status != 'DELETED'
       LIMIT 1
       `,

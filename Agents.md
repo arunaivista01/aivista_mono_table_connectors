@@ -2,34 +2,40 @@
 
 ## App Objective
 
-Build a PostgreSQL-backed mono-table item registry backend for workflows, agents, and connectors using a single versioned `items` table plus `registries` and `item_events`.
+Build and maintain a connector-only API app backed by PostgreSQL mono-table persistence. The public item API is `/api/connectors`; connector versions are stored in the existing `items` table with `type = 'connector'`.
 
 ## Current Build Status
 
-Implementation is complete and the app is running on port 3000. Static verification of required files and migration names passed. Dependencies are installed, `npm run build` passes, and `npm test` passes with 23 tests.
+The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_table_app`. The app keeps raw SQL tables `registries`, `items`, and `item_events`, serves Swagger UI at `/api-docs`, and no longer exposes the root landing route, agent catalog route, provider-model catalog route, or generic `/api/items` routes. The TypeScript build passes, Vitest passes with 28 tests, and the Podman stack is available through `scripts/podman-up.ps1`.
 
 ## Steps Completed
 
 - Batch 0: inspected requirement and created project folder
 - Batch 1: created app skeleton and environment config
 - Batch 2: added exact PostgreSQL migration
-- Batch 3: added documented seed data
-- Batch 4: added exact YAML config files
+- Batch 3: added seed data
+- Batch 4: added YAML config files
 - Batch 5: added YAML loader and validation service
 - Batch 6: implemented registry APIs
-- Batch 7: implemented item APIs
-- Batch 8: implemented create-from-version API
-- Batch 9: implemented publish simulation API
+- Batch 7: implemented original generic item APIs
+- Batch 8: implemented original create-from-version API
+- Batch 9: implemented original publish simulation API
 - Batch 10: implemented item events APIs
 - Batch 11: implemented catalog APIs
 - Batch 12: added tests
 - Batch 13: added documentation, diagrams, runbook, traceability, and Swagger UI
+- Change: removed the namespace field from schema, services, Swagger, tests, and docs
+- Batch 14: converted the public API surface to connector-only
+- Batch 15: refreshed Swagger, seed data, tests, and documentation for connector-only usage
 
-## Next Steps
+## Public API Rules
 
-- Start PostgreSQL and run `npm run db:reset`.
-- Exercise the sample curl workflow in `runbook.md`.
-- Open Swagger UI at `http://localhost:3000/api-docs`.
+- `/api/connectors` is the only public item mutation/read surface.
+- Connector APIs always require `registry_id`.
+- Connector dependencies must always be `[]`.
+- Connector publish is simulated and leaves `runtime_ref` as `NULL`.
+- `GET /` intentionally returns 404.
+- `/api/catalog/agents`, `/api/catalog/provider-models`, and `/api/items` are intentionally inactive public routes.
 
 ## Important Commands
 
@@ -51,26 +57,28 @@ Start-Process http://localhost:3000/api-docs
 ## Handoff Notes
 
 - `Readme.md` is intentionally named with only the first letter capitalized.
-- `config/*.yml` files are static and loaded at startup.
-- Publish is simulated only and does not call AWS, Azure, or GCP.
-- SSE stream endpoint is documented as out of scope.
+- `config/connector.yml` is the active public catalog source.
+- Other YAML assets may remain in the repo for future extension, but they are not public API surfaces.
+- Publish is simulated only and does not call AWS, Azure, GCP, or connector providers.
+- SSE stream endpoint is out of scope.
 - Swagger UI is served at `/api-docs`; OpenAPI JSON is served at `/openapi.json`.
-- The namespace field was removed from schema, API requests, Swagger, tests, and docs. Keep it out of future changes unless explicitly reintroduced.
+- The namespace field was removed from schema, API requests, Swagger, tests, and docs. Keep it out unless explicitly reintroduced.
 
-## Token-Exhaustion Continuation Guide
+## Continuation Guide
 
 If continuing in a new agent session:
 
 1. Read `KT/Handoff.md`.
-2. Check `git status` or file tree before editing.
+2. Check the file tree and pending changes before editing.
 3. Preserve exact SQL schema names and YAML filenames.
-4. Run install/build/test if npm is available.
-5. Do not introduce ORM migrations or legacy tables.
+4. Keep the public API connector-only unless the user explicitly expands scope.
+5. Run build and tests after changes.
+6. Do not introduce ORM migrations, a `connectors` table, or legacy tables.
 
 ## Schema Warnings
 
 - Use `registries`, `items`, and `item_events` only.
-- Do not create `registry_items`, `workflow_definitions`, `agent_catalog`, or `catalog_items`.
+- Do not create `connectors`, `registry_items`, `workflow_definitions`, `agent_catalog`, or `catalog_items`.
 - Do not add `idx_items_status`.
 - Do not add a foreign key from `items.registry_id`.
 - Do not rename `item_events.read`.

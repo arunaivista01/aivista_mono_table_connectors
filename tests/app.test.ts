@@ -5,12 +5,8 @@ import { createApp } from "../src/app";
 const app = createApp();
 
 describe("http endpoints without database access", () => {
-  it("returns a root endpoint with useful links", async () => {
-    const response = await request(app).get("/").expect(200);
-
-    expect(response.body.status).toBe("ok");
-    expect(response.body.links.health).toBe("/health");
-    expect(response.body.links.swagger_ui).toBe("/api-docs");
+  it("returns 404 for root because no API landing route is exposed", async () => {
+    await request(app).get("/").expect(404);
   });
 
   it("returns health ok", async () => {
@@ -19,10 +15,8 @@ describe("http endpoints without database access", () => {
     expect(response.body).toEqual({ status: "ok" });
   });
 
-  it("returns catalog agents", async () => {
-    const response = await request(app).get("/api/catalog/agents").expect(200);
-
-    expect(response.body.data.idp_agent.name).toBe("IDP Agent");
+  it("returns 404 for inactive catalog agents", async () => {
+    await request(app).get("/api/catalog/agents").expect(404);
   });
 
   it("returns catalog connectors", async () => {
@@ -31,17 +25,19 @@ describe("http endpoints without database access", () => {
     expect(response.body.data["service-bus"].name).toBe("Azure Service Bus");
   });
 
-  it("returns a single provider mapping", async () => {
-    const response = await request(app).get("/api/catalog/provider-models?provider=aws_bedrock").expect(200);
-
-    expect(Object.keys(response.body.data)).toEqual(["aws_bedrock"]);
+  it("returns 404 for inactive provider model mappings", async () => {
+    await request(app).get("/api/catalog/provider-models?provider=aws_bedrock").expect(404);
   });
 
   it("returns OpenAPI JSON", async () => {
     const response = await request(app).get("/openapi.json").expect(200);
 
     expect(response.body.openapi).toBe("3.0.3");
-    expect(response.body.paths["/api/items"]).toBeDefined();
+    expect(response.body.paths["/api/connectors"]).toBeDefined();
+    expect(response.body.paths["/"]).toBeUndefined();
+    expect(response.body.paths["/api/items"]).toBeUndefined();
+    expect(response.body.paths["/api/catalog/agents"]).toBeUndefined();
+    expect(response.body.paths["/api/catalog/provider-models"]).toBeUndefined();
   });
 
   it("serves Swagger UI", async () => {

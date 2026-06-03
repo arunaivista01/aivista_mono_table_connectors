@@ -1,30 +1,31 @@
 # Specs
 
-This backend implements the new mono-table item model with PostgreSQL, Express, TypeScript, raw SQL migrations, YAML-backed catalog definitions, and AJV validation. It intentionally ignores the legacy table design.
+This backend is now a connector-only API app built on the existing mono-table model. The public API surface is centered on `/api/connectors`, while persistence continues to use PostgreSQL raw SQL tables `registries`, `items`, and `item_events`.
 
 ## Selected Stack And Why
 
-- Node.js and TypeScript: practical backend stack with clear typing for service and repository contracts.
+- Node.js and TypeScript: practical backend stack with clear service and repository contracts.
 - Express.js: simple REST API routing and middleware.
-- PostgreSQL: required database, with JSONB support for `config` and `dependencies`.
+- PostgreSQL: required database, with JSONB support for connector `config` and `dependencies`.
 - `pg`: direct PostgreSQL access without ORM-generated schema drift.
 - Raw SQL migrations: preserve exact documented table names, columns, data types, constraints, and indexes.
-- `js-yaml`: load static YAML catalog files at startup.
-- AJV: validate item config against JSON Schema from YAML plus the in-code workflow schema.
+- `js-yaml`: load static YAML connector definitions at startup.
+- AJV: validate connector config against JSON Schema from YAML.
 - Vitest and Supertest: endpoint and service tests without requiring a live database for most checks.
 - OpenAPI + Swagger UI: in-app API browser at `/api-docs`, backed by `/openapi.json`.
+- Podman: local container workflow for the API plus PostgreSQL.
 
 ## PostgreSQL Schema Approach
 
-The schema uses only the documented tables:
+The schema uses only these tables:
 
 - `registries`
 - `items`
 - `item_events`
 
-No legacy tables are created. `items.registry_id` is a soft reference. The only database foreign key is `item_events(item_id, item_version)` to `items(id, version)`.
+Connector records are stored in `items` with `type = 'connector'`. There is no `connectors` table and no legacy table design. `items.registry_id` is a soft reference. The only database foreign key is `item_events(item_id, item_version)` to `items(id, version)`.
 
-The current schema intentionally omits the previous namespace field from both registry and item records.
+The current schema intentionally has no namespace field on registries, items, APIs, tests, or documentation. Service Bus connector config may still contain a provider-specific `namespace` property; that is connector configuration, not the removed application field.
 
 ## Raw SQL Migration Approach
 
@@ -34,19 +35,17 @@ The current schema intentionally omits the previous namespace field from both re
 - `registries`
 - `items`
 - `item_events`
-- exact documented indexes
+- documented indexes
 
 There is no migration ledger table. The `db:migrate` script applies only `migrations/001_init.sql`.
 
 ## YAML Catalog Approach
 
-The app loads these static files at startup:
+The public catalog endpoint is connector-only:
 
-- `config/catalog.yml`
-- `config/connector.yml`
-- `config/provider_model_mappings.yml`
+- `GET /api/catalog/connectors`
 
-The database does not manage catalog entries, and the YAML files are not modified at runtime.
+The app keeps YAML assets under `config/` for startup validation and future extension, but only connector catalog data is exposed through the public API. Removed public catalog routes for agents and provider models return 404.
 
 ## Validation Approach
 
@@ -54,16 +53,15 @@ The database does not manage catalog entries, and the YAML files are not modifie
 
 - registry create input
 - active registry resolution
-- item type and subtype
-- YAML-backed agent/tool config
-- YAML-backed connector config
-- in-code workflow config schema
-- dependency JSON shape
-- publish-time dependency existence and status
+- connector subtype existence in `config/connector.yml`
+- connector config with exported `validate_schema(config, schema)`
+- connector dependencies, which must always be `[]`
+
+Generic item, workflow, and agent validation paths are inactive because generic `/api/items` and agent/provider catalog endpoints are no longer mounted.
 
 ## API Design
 
-The API uses consistent JSON responses:
+Successful responses use:
 
 ```json
 {
@@ -85,38 +83,77 @@ Errors use:
 
 Swagger UI is served from `GET /api-docs`. The OpenAPI JSON document is served from `GET /openapi.json`.
 
-## Publish Simulation Approach
+## Public API Surface
 
-`POST /api/items/:id/:version/publish` sets the item to `PUBLISHING`, returns `202 Accepted`, and runs a local `setImmediate` simulation. The background task validates config and dependencies, then marks the item `PUBLISHED` or `ERROR` and writes an `item_events` row.
+Kept endpoints:
+
+- `GET /health`
+- `GET /api-docs`
+- `GET /openapi.json`
+- `GET /api/catalog/connectors`
+- `POST /api/registries`
+- `GET /api/registries`
+- `GET /api/registries/:id`
+- `DELETE /api/registries/:id`
+- `POST /api/connectors`
+- `GET /api/connectors`
+- `GET /api/connectors/:id/:version`
+- `GET /api/connectors/:id/versions`
+- `PATCH /api/connectors/:id/:version`
+- `DELETE /api/connectors/:id/:version`
+- `POST /api/connectors/delete`
+- `POST /api/connectors/:id/:version`
+- `POST /api/connectors/:id/:version/publish`
+- `GET /api/item-events`
+- `PATCH /api/item-events/:id`
+
+Removed public endpoints:
+
+- `GET /`
+- `GET /api/catalog/agents`
+- `GET /api/catalog/provider-models`
+- all generic `/api/items` routes
+
+## Connector Behavior
+
+- Every connector API requires `registry_id`.
+- Connector records always persist as `items.type = 'connector'`.
+- Client-provided `type` may be omitted or must be `connector`.
+- Client-provided `sub_type_version` is rejected; the app resolves it from connector YAML.
+- Connector dependencies must be omitted or `[]`.
+- Creating without an `id` creates version 1 in `DRAFT`.
+- Creating with an existing `id` updates latest `DRAFT` or `ERROR`, creates a new draft from latest `PUBLISHED`, and rejects latest `PUBLISHING` or `DELETED`.
+- Publish sets `PUBLISHING`, returns `202 Accepted`, then simulates validation.
+- Successful publish sets `PUBLISHED`, leaves `runtime_ref = NULL`, and writes `publish_succeeded`.
+- Failed publish sets `ERROR` and writes `publish_failed`.
 
 ## Test Approach
 
 Tests cover:
 
 - health endpoint
-- catalog endpoint loading
-- YAML entry presence
-- provider mappings
-- AJV validation behavior
-- item create/update/delete service behavior
-- create-from-version service behavior
-- publish success/failure service behavior
+- Swagger/OpenAPI exposure
+- removed route 404 behavior
+- connector catalog loading
+- AJV connector validation and exported `validate_schema`
+- connector create/update/delete/version/publish service behavior
 - item event read update service behavior
 
 Full PostgreSQL integration validation is documented in `runbook.md` because this environment does not expose a ready local PostgreSQL server by default.
+
+## Container Approach
+
+`Containerfile` builds the API with a Node 22 Alpine build stage and runs it with production dependencies only. `scripts/podman-up.ps1` starts PostgreSQL 16, resets/seeds the documented app tables, starts the API container, and waits for `/health`. `scripts/podman-down.ps1` stops the containers while preserving the PostgreSQL named volume.
 
 ## Assumptions
 
 - `beta_user` is the application-layer default author and user during beta.
 - The solution intentionally has no registry or item namespace field.
-- `workflow` has fixed `sub_type = workflow` and `sub_type_version = 1`.
+- The public app is connector-only even though some inactive source files remain for future extension.
 - Publish is simulated only and performs no cloud calls.
 
 ## Out Of Scope
 
-- real AWS AgentCore deployment
-- real Azure Durable Functions deployment
-- real GCP Cloud Workflows deployment
 - real connector network calls
 - real secret store integration
 - frontend workflow builder
@@ -125,19 +162,19 @@ Full PostgreSQL integration validation is documented in `runbook.md` because thi
 - old data model tables
 - production queue infrastructure
 - SSE event stream endpoint
+- public workflow, agent, provider-model, or generic item APIs
 
 ## Feature Spec Table
 
 | Feature | Tool/Tech | Files | Notes |
 |---|---|---|---|
-| PostgreSQL schema | Raw SQL | migrations/001_init.sql | Exact documented tables |
-| Seed data | Raw SQL | seeds/seed.sql | Dummy demo rows |
-| YAML catalog | js-yaml | config/catalog.yml | Agent/tool entries |
-| Connector YAML | js-yaml | config/connector.yml | Connector schemas |
-| Provider mappings | js-yaml | config/provider_model_mappings.yml | Model ID mappings |
-| Validation | AJV | src/services/validation.service.ts | JSON Schema validation |
-| Registry APIs | Express | src/routes/registries.routes.ts | Registry CRUD |
-| Item APIs | Express | src/routes/items.routes.ts | Versioned item APIs |
-| Publish simulation | Service layer | src/services/publish.service.ts | No cloud calls |
-| Item events | PostgreSQL + Express | src/routes/itemEvents.routes.ts | Publish notifications |
-| Swagger UI | OpenAPI + Swagger UI CDN | src/routes/docs.routes.ts | API browser and try-it console |
+| PostgreSQL schema | Raw SQL | `migrations/001_init.sql` | Exact documented tables |
+| Seed data | Raw SQL | `seeds/seed.sql` | Connector-only demo rows |
+| Connector YAML | js-yaml | `config/connector.yml` | Connector subtype schemas |
+| Validation | AJV | `src/services/validation.service.ts` | `validate_schema` and connector validation |
+| Registry APIs | Express | `src/routes/registries.routes.ts` | Registry CRUD |
+| Connector APIs | Express | `src/routes/connectors.routes.ts` | Public item API surface |
+| Publish simulation | Service layer | `src/services/connectors.service.ts` | No runtime refs for connectors |
+| Item events | PostgreSQL + Express | `src/routes/itemEvents.routes.ts` | Publish notifications |
+| Swagger UI | OpenAPI + Swagger UI CDN | `src/routes/docs.routes.ts` | Connector-only API browser |
+| Podman stack | Podman + PostgreSQL | `Containerfile`, `scripts/podman-up.ps1` | Containerized local run |

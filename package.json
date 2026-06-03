@@ -5,12 +5,15 @@
   "main": "dist/src/server.js",
   "scripts": {
     "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs watch src/server.ts",
-    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/typescript/bin/tsc -p tsconfig.json",
+    "clean": "powershell -NoProfile -Command \"if (Test-Path dist) { Remove-Item -Recurse -Force dist }\"",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
     "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 dist/src/server.js",
     "test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/vitest/vitest.mjs run",
     "db:migrate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/migrate.ts",
     "db:seed": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/seed.ts",
-    "db:reset": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/reset.ts"
+    "db:reset": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/reset.ts",
+    "podman:up": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-up.ps1",
+    "podman:down": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-down.ps1"
   },
   "dependencies": {
     "ajv": "^8.17.1",

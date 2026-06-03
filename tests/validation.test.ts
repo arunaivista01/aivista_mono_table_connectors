@@ -1,46 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { ValidationService } from "../src/services/validation.service";
+import { validate_schema, ValidationService } from "../src/services/validation.service";
 
 const validation = new ValidationService();
 
 describe("validation service", () => {
-  it("accepts valid agent config", () => {
+  it("accepts valid connector config", () => {
     expect(() =>
-      validation.validateConfig("agent", "idp_agent", {
-        schema_ids: ["insurance_claim_schema"],
-        model_id: "claude-haiku-4-5"
+      validation.validateConnectorConfig("service-bus", {
+        namespace: "claims.servicebus.windows.net",
+        topic: "claims",
+        auth: { type: "managed_identity" }
       })
     ).not.toThrow();
   });
 
-  it("rejects invalid agent config", () => {
-    expect(() => validation.validateConfig("agent", "idp_agent", { model_id: "claude-haiku-4-5" })).toThrow(
-      /Config validation failed/
-    );
+  it("rejects unknown connector sub_type", () => {
+    expect(() => validation.validateConnectorConfig("unknown", {})).toThrow(/Unknown connector/);
   });
 
   it("rejects invalid connector config", () => {
     expect(() =>
-      validation.validateConfig("connector", "service-bus", {
+      validation.validateConnectorConfig("service-bus", {
         namespace: "claims.servicebus.windows.net",
         auth: { type: "managed_identity" }
       })
     ).toThrow(/Config validation failed/);
   });
 
-  it("validates workflow config", () => {
+  it("exposes validate_schema and validates schemas", () => {
     expect(() =>
-      validation.validateConfig("workflow", "workflow", {
-        nodes: [{ id: "extract", item_id: "idp_agent_a3f9", item_version: 1 }],
-        edges: []
-      })
+      validate_schema({ topic: "claims" }, { type: "object", required: ["topic"], properties: { topic: { type: "string" } } })
     ).not.toThrow();
+    expect(() => validate_schema({}, { type: "object", required: ["topic"] })).toThrow(/Config validation failed/);
   });
 
-  it("validates dependency shape", () => {
-    expect(() => validation.validateDependenciesShape([{ id: "idp_agent_a3f9", version: 1 }])).not.toThrow();
-    expect(() => validation.validateDependenciesShape([{ id: "idp_agent_a3f9", version: "1" }])).toThrow(
-      /version must be an integer/
+  it("reads sub_type_version from connector.yml", () => {
+    expect(validation.getConnectorSubTypeVersion("service-bus")).toBe(1);
+  });
+
+  it("enforces empty connector dependencies", () => {
+    expect(() => validation.validateConnectorDependenciesEmpty([])).not.toThrow();
+    expect(() => validation.validateConnectorDependenciesEmpty([{ id: "x", version: 1 }])).toThrow(
+      /dependencies must be \[\]/
     );
   });
 });
