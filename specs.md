@@ -2,6 +2,23 @@
 
 This backend is now a connector-only API app built on the existing mono-table model. The public API surface is centered on `/api/connectors`, while persistence continues to use PostgreSQL raw SQL tables `registries`, `items`, and `item_events`.
 
+## Spec Kit Governance
+
+The Spec Kit baseline for this completed app lives at `specs/001-connector-registry-api-baseline/`.
+
+Governance files:
+
+- `.specify/memory/constitution.md`
+- `specs/001-connector-registry-api-baseline/spec.md`
+- `specs/001-connector-registry-api-baseline/plan.md`
+- `specs/001-connector-registry-api-baseline/tasks.md`
+- `specs/001-connector-registry-api-baseline/quickstart.md`
+- `specs/001-connector-registry-api-baseline/contracts/api-contract.md`
+- `specs/001-connector-registry-api-baseline/data-model.md`
+- `specs/001-connector-registry-api-baseline/research.md`
+
+Future work must use the constitution and baseline spec as the regression contract before implementation.
+
 ## Selected Stack And Why
 
 - Node.js and TypeScript: practical backend stack with clear service and repository contracts.

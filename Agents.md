@@ -8,6 +8,14 @@ Build and maintain a connector-only API app backed by PostgreSQL mono-table pers
 
 The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_table_app`. The app keeps raw SQL tables `registries`, `items`, and `item_events`, serves Swagger UI at `/api-docs`, and no longer exposes the root landing route, agent catalog route, provider-model catalog route, or generic `/api/items` routes. The TypeScript build passes, Vitest passes with 28 tests, and the Podman stack is available through `scripts/podman-up.ps1`.
 
+## Spec-Driven Development Rules
+
+- Start future behavior changes from `.specify/memory/constitution.md`.
+- Use `specs/001-connector-registry-api-baseline/spec.md` as the current regression contract.
+- Create or update a spec, plan, tasks, and verification notes before implementation.
+- Keep connector-only API scope unless a new approved spec expands it.
+- Update `Readme.md`, `specs.md`, `runbook.md`, `Agents.md`, and KT docs after functional changes.
+
 ## Steps Completed
 
 - Batch 0: inspected requirement and created project folder
@@ -27,6 +35,7 @@ The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_t
 - Change: removed the namespace field from schema, services, Swagger, tests, and docs
 - Batch 14: converted the public API surface to connector-only
 - Batch 15: refreshed Swagger, seed data, tests, and documentation for connector-only usage
+- Batch 18: added Spec Kit constitution, baseline spec, plan, tasks, quickstart, contract, data model, research notes, and documentation pointers
 
 ## Public API Rules
 

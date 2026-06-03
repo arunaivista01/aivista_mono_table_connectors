@@ -6,6 +6,22 @@ The backend in `C:\Users\258746\Desktop\mono_table_app` has been converted to a 
 
 The namespace field has been removed from schema, services, Swagger, tests, and docs. Static verification should continue to treat Service Bus connector config property `namespace` as valid connector configuration and not as the removed application field.
 
+## Spec Kit Baseline Status
+
+Spec Kit baseline artifacts have been added manually for the existing completed app:
+
+- `.specify/memory/constitution.md`
+- `.specify/templates/README.md`
+- `specs/001-connector-registry-api-baseline/spec.md`
+- `specs/001-connector-registry-api-baseline/plan.md`
+- `specs/001-connector-registry-api-baseline/tasks.md`
+- `specs/001-connector-registry-api-baseline/quickstart.md`
+- `specs/001-connector-registry-api-baseline/contracts/api-contract.md`
+- `specs/001-connector-registry-api-baseline/data-model.md`
+- `specs/001-connector-registry-api-baseline/research.md`
+
+The Spec Kit CLI is available, but `specify init --here --integration codex --script ps` aborted because the directory is non-empty and requested confirmation before merging generated files. Do not run `--force` unless overwrite risk has been reviewed.
+
 ## Batch Log
 
 ### Batch 0 - Inspect/create project
@@ -127,6 +143,14 @@ The namespace field has been removed from schema, services, Swagger, tests, and 
 - Tests run: build/tests plus live Podman API checks before commit
 - Known gaps: none after successful Podman verification
 
+### Batch 18 - Spec Kit baseline governance
+- Status: Complete
+- Files added: `.specify/memory/constitution.md`, `.specify/templates/README.md`, and `specs/001-connector-registry-api-baseline/*`
+- Files changed: `Readme.md`, `runbook.md`, `specs.md`, `Agents.md`, `KT/Handoff.md`
+- Decisions: created a manual minimal Spec Kit scaffold because CLI init requested confirmation in the non-empty repository; did not run destructive or force initialization
+- Tests run: Vitest passed with 28 tests across 5 files using bundled Node; `npm` was not available on PATH in this shell; build and Podman were not run because this was documentation-only and the app was not rebuilt
+- Known gaps: full generated Spec Kit scaffold can be merged later with an intentional reviewed CLI run
+
 ## Important Implementation Notes
 
 - Do not add a `connectors` table.
@@ -141,6 +165,7 @@ The namespace field has been removed from schema, services, Swagger, tests, and 
 - `POST /api/connectors/:id/:version` is the connector create-from-version route.
 - Swagger UI is available at `GET /api-docs`.
 - OpenAPI JSON is available at `GET /openapi.json`.
+- Future behavior changes must start from the Spec Kit constitution and a spec update.
 
 ## For Continuation
 

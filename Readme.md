@@ -15,6 +15,30 @@ There is no `connectors` table and no legacy registry/item mapping table. Agents
 - Swagger UI at `/api-docs`
 - Item events as publish outcome logs
 
+## Spec Kit Baseline
+
+Spec-Driven Development governance is captured in:
+
+- `.specify/memory/constitution.md`
+- `specs/001-connector-registry-api-baseline/spec.md`
+- `specs/001-connector-registry-api-baseline/plan.md`
+- `specs/001-connector-registry-api-baseline/tasks.md`
+- `specs/001-connector-registry-api-baseline/quickstart.md`
+
+Future behavior changes should start by updating or creating a spec, then updating the plan and tasks before implementation. The baseline freezes the connector-only API and the PostgreSQL mono-table model as the regression contract.
+
+The Spec Kit CLI is installed, but in-place initialization was not run with `--force` because this repository is already populated. To merge the generated scaffold later, review overwrite risk and run:
+
+```powershell
+uvx --from git+https://github.com/github/spec-kit.git specify init --here
+```
+
+If Spec Kit requires a force merge in this non-empty directory, run this only intentionally:
+
+```powershell
+uvx --from git+https://github.com/github/spec-kit.git specify init --here --force
+```
+
 ## Architecture
 
 ```mermaid

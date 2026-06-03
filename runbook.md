@@ -23,6 +23,21 @@ npm run build
 npm test
 ```
 
+## Spec-Driven Development Workflow
+
+Before changing behavior, update the Spec Kit artifacts:
+
+1. Read `.specify/memory/constitution.md`.
+2. Update or create a spec under `specs/`.
+3. Clarify requirements and acceptance criteria.
+4. Update the implementation plan.
+5. Update tasks.
+6. Implement only after the spec and tasks agree.
+7. Run `npm run build` and `npm test`.
+8. Update `Readme.md`, `specs.md`, `runbook.md`, `Agents.md`, and KT docs.
+
+The baseline spec for the completed connector-only backend is `specs/001-connector-registry-api-baseline/spec.md`.
+
 ## Swagger UI
 
 ```powershell
@@ -152,3 +167,4 @@ curl.exe -X PATCH http://localhost:3000/api/item-events/<event_id>
 - Connector publish leaves `runtime_ref` as `NULL`.
 - `item_events` logs publish outcomes only: `publish_succeeded` and `publish_failed`.
 - If the database already exists from the broader app, run `npm run db:reset`.
+- Do not run Spec Kit `--force` initialization unless the generated scaffold overwrite risk has been reviewed.
