@@ -1,0 +1,33 @@
+{
+  "name": "mono_table_app",
+  "version": "1.0.0",
+  "description": "Mono-table item registry backend using PostgreSQL, Express, and TypeScript.",
+  "main": "dist/src/server.js",
+  "scripts": {
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs watch src/server.ts",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/typescript/bin/tsc -p tsconfig.json",
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 dist/src/server.js",
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/vitest/vitest.mjs run",
+    "db:migrate": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/migrate.ts",
+    "db:seed": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/seed.ts",
+    "db:reset": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-node.ps1 node_modules/tsx/dist/cli.mjs scripts/reset.ts"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "js-yaml": "^4.1.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

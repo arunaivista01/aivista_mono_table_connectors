@@ -1,0 +1,174 @@
+# config/catalog.yml
+# model_id values are platform-agnostic. Resolved to provider-specific IDs at runtime
+# via config/provider_model_mappings.yml. Available model list is filtered
+# to entries present in the active cloud's mapping.
+
+idp_agent:
+  version: 1
+  name: IDP Agent
+  description: >
+    Intelligent Document Processing agent. Performs OCR via Amazon Textract,
+    auto-classifies the document type, and extracts structured data using Claude
+    Haiku against the resolved schema. Returns extracted fields with confidence scores.
+  category: agent
+  execution_handler: invoke_agent
+  publish_handler:
+    aws: deploy_agent_runtime
+    azure: null
+    gcp: null
+  config_schema:
+    type: object
+    properties:
+      schema_ids:
+        type: array
+        items:
+          type: string
+        description: Extraction schema IDs to resolve and run against the document
+        x-ui-widget: schema_multi_select
+      model_id:
+        type: string
+        enum:
+          - claude-haiku-4-5
+        default: claude-haiku-4-5
+        description: Model for extraction, platform-agnostic ID resolved via provider_model_mappings.yml
+        x-ui-widget: model_select
+    required:
+      - schema_ids
+    unevaluatedProperties: false
+
+s3_storage:
+  version: 1
+  name: S3 Storage
+  description: >
+    Stores data to Amazon S3. Accepts input from a previous step and writes it as
+    a JSON object to the configured S3 bucket and key prefix.
+  category: tool
+  execution_handler: s3_storage
+  publish_handler:
+    aws: null
+    azure: null
+    gcp: null
+  config_schema:
+    type: object
+    properties:
+      s3_bucket:
+        type: string
+        description: Target S3 bucket name
+      s3_key_prefix:
+        type: string
+        default: workflow-results/
+        description: Key prefix for stored objects
+    required:
+      - s3_bucket
+    unevaluatedProperties: false
+
+invoke_model:
+  version: 1
+  name: Invoke Model
+  description: >
+    Configurable LLM invocation. Takes output from the previous step, substitutes
+    it into a user-defined prompt template, calls the model, and returns the response.
+    Use for validation, summarization, classification, or any LLM task.
+  category: agent
+  execution_handler: invoke_model
+  publish_handler:
+    aws: deploy_agent_runtime
+    azure: null
+    gcp: null
+  config_schema:
+    type: object
+    properties:
+      model_id:
+        type: string
+        enum:
+          - claude-haiku-4-5
+        default: claude-haiku-4-5
+        description: Model to invoke, platform-agnostic ID resolved via provider_model_mappings.yml
+        x-ui-widget: model_select
+      prompt_template:
+        type: string
+        x-ui-widget: prompt_template
+        description: >
+          Prompt sent to the model. Use {{previous_step_output}} to reference
+          the output from the previous workflow step.
+    required:
+      - model_id
+      - prompt_template
+    unevaluatedProperties: false
+
+rule_validator:
+  version: 1
+  name: Rule Validator
+  description: >
+    Validates extracted data against business rules generated from SOPs.
+    Executes Python validation code in a sandboxed Code Interpreter and returns
+    classification such as GO/NOGO with reasons.
+  category: agent
+  execution_handler: rule_validator
+  publish_handler:
+    aws: deploy_agent_runtime
+    azure: null
+    gcp: null
+  config_schema:
+    type: object
+    properties:
+      model_id:
+        type: string
+        enum:
+          - claude-sonnet-4-6
+          - claude-opus-4-6
+        default: claude-sonnet-4-6
+        description: Model for rule orchestration, platform-agnostic ID resolved via provider_model_mappings.yml
+        x-ui-widget: model_select
+      rule_set_ids:
+        type: array
+        items:
+          type: string
+        x-ui-widget: rule_set_multi_select
+        description: Rule set IDs available to the agent
+    required:
+      - model_id
+    unevaluatedProperties: false
+
+rule_validator_v2:
+  version: 1
+  name: Rule Validator V2
+  description: >
+    Deterministic multi-document validation using a JSON rule engine. Checks
+    mandatory documents and mandatory fields across an aggregated IDP submission
+    packet. No LLM calls at validation time; rules are pre-mapped to schema paths.
+  category: agent
+  execution_handler: rule_validator_v2
+  publish_handler:
+    aws: deploy_agent_runtime
+    azure: null
+    gcp: null
+  config_schema:
+    type: object
+    properties:
+      rule_set_ids:
+        type: array
+        items:
+          type: string
+        x-ui-widget: rule_set_multi_select
+        description: V2 rule set IDs for validation
+    required: []
+    unevaluatedProperties: false
+
+axco_country_risk:
+  version: 1
+  name: Axco Country Risk
+  description: >
+    Looks up Axco country risk data for countries extracted from D&O proposal forms.
+    Returns risk scores, factor breakdowns, and standardized Q&A per country.
+  category: agent
+  execution_handler: axco_country_risk
+  publish_handler:
+    aws: deploy_agent_runtime
+    azure: null
+    gcp: null
+  config_schema:
+    type: object
+    properties: {}
+    required: []
+    unevaluatedProperties: false

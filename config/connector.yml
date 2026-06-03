@@ -1,0 +1,271 @@
+# config/connector.yml
+
+service-bus:
+  version: 1
+  name: Azure Service Bus
+  description: >
+    Azure Service Bus topic or queue. Used to send or receive messages from
+    a Service Bus namespace. Supports Managed Identity, connection string,
+    and service principal authentication. Validated at publish time by
+    connecting to the namespace and confirming the topic exists.
+  execution_handler: invoke_service_bus
+  publish_handler:
+    azure: validate_service_bus_connection
+    aws: null
+    gcp: null
+  config_schema:
+    type: object
+    properties:
+      namespace:
+        type: string
+        description: Service Bus namespace hostname, for example client-sb.servicebus.windows.net
+        x-ui-widget: text
+      topic:
+        type: string
+        description: Topic or queue name to send to or receive from
+        x-ui-widget: text
+      auth:
+        type: object
+        description: Authentication method for connecting to the Service Bus namespace
+        properties:
+          type:
+            type: string
+            enum:
+              - managed_identity
+              - connection_string
+              - service_principal
+            description: >
+              managed_identity means no secret required. connection_string means full
+              connection string in secret store. service_principal means client id
+              plus secret in secret store.
+            x-ui-widget: select
+          secret_ref:
+            type: string
+            description: Secret store key for the credential; required when type is not managed_identity
+            x-ui-widget: text
+        required:
+          - type
+        if:
+          properties:
+            type:
+              not:
+                const: managed_identity
+        then:
+          required:
+            - secret_ref
+        unevaluatedProperties: false
+    required:
+      - namespace
+      - topic
+      - auth
+    unevaluatedProperties: false
+
+mcp:
+  version: 1
+  name: MCP Connector
+  description: >
+    Model Context Protocol server. Provides tools, resources, and prompts to
+    agent items at execution time. Supports HTTP and stdio transports.
+    Validated at publish time by calling tools/list on the MCP server to
+    confirm reachability and auth.
+  execution_handler: invoke_mcp_tool
+  publish_handler:
+    aws: validate_mcp_connection
+    azure: validate_mcp_connection
+    gcp: validate_mcp_connection
+  config_schema:
+    type: object
+    properties:
+      url:
+        type: string
+        description: MCP server base URL; required for http transport
+        x-ui-widget: text
+      transport:
+        type: string
+        enum:
+          - http
+          - stdio
+        description: >
+          Transport protocol. http means streamable HTTP or SSE endpoint.
+          stdio means local subprocess for dev/testing only.
+        x-ui-widget: select
+        default: http
+      auth:
+        type: object
+        description: Authentication for reaching the MCP server
+        properties:
+          type:
+            type: string
+            enum:
+              - none
+              - bearer
+              - api_key
+            description: >
+              none means no auth. bearer means Authorization Bearer token from
+              secret store. api_key means custom header plus key from secret store.
+            x-ui-widget: select
+          secret_ref:
+            type: string
+            description: Secret store key for the credential; required when type is not none
+            x-ui-widget: text
+        required:
+          - type
+        if:
+          properties:
+            type:
+              not:
+                const: none
+        then:
+          required:
+            - secret_ref
+        unevaluatedProperties: false
+    required:
+      - transport
+    if:
+      properties:
+        transport:
+          const: http
+    then:
+      required:
+        - url
+    unevaluatedProperties: false
+
+custom:
+  version: 1
+  name: Custom Connector
+  description: >
+    Generic HTTP/OpenAPI connector for customer-provided endpoints. Use when no
+    built-in sub_type matches the integration. The platform team adds new named
+    sub-types when a pattern is needed at scale; for one-off customer integrations,
+    use this type and configure the operation contract directly.
+  execution_handler: invoke_custom_connector
+  publish_handler:
+    aws: validate_custom_connection
+    azure: validate_custom_connection
+    gcp: validate_custom_connection
+  config_schema:
+    type: object
+    properties:
+      endpoint_url:
+        type: string
+        description: Base URL of the external service
+        x-ui-widget: text
+      invocation_mode:
+        type: string
+        enum:
+          - http_request
+          - openapi_operation
+        default: http_request
+        description: >
+          http_request calls method plus path directly. openapi_operation resolves
+          method, path, request schema, and response schema from an OpenAPI operation.
+        x-ui-widget: select
+      method:
+        type: string
+        enum:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+        default: POST
+        description: HTTP method used when invocation_mode is http_request
+        x-ui-widget: select
+      path:
+        type: string
+        default: /
+        description: Relative path under endpoint_url used when invocation_mode is http_request
+        x-ui-widget: text
+      openapi_spec_ref:
+        type: string
+        description: Secret/object-store reference to the OpenAPI document used when invocation_mode is openapi_operation
+        x-ui-widget: text
+      operation_id:
+        type: string
+        description: OpenAPI operationId to invoke when invocation_mode is openapi_operation
+        x-ui-widget: text
+      request_template:
+        type: object
+        description: >
+          JSON template for the outbound request. Supports placeholders such as
+          {{input}}, {{input.field}}, and {{context.workflow_id}} resolved by
+          invoke_custom_connector at execution time.
+        default:
+          body: "{{input}}"
+        x-ui-widget: json
+      response_json_path:
+        type: string
+        default: "$"
+        description: JSONPath expression selecting the connector result returned to the next workflow node
+        x-ui-widget: text
+      health_check:
+        type: object
+        description: Publish-time probe used by validate_custom_connection
+        properties:
+          method:
+            type: string
+            enum:
+              - GET
+              - POST
+            default: GET
+            x-ui-widget: select
+          path:
+            type: string
+            default: /
+            x-ui-widget: text
+          expected_status:
+            type: integer
+            default: 200
+            x-ui-widget: number
+        required:
+          - method
+          - path
+        unevaluatedProperties: false
+      auth_scheme:
+        type: string
+        enum:
+          - none
+          - api_key
+          - bearer
+          - basic
+          - oauth2_client_credentials
+        description: >
+          none means no auth. api_key means custom header plus key from secret store.
+          bearer means Authorization Bearer token from secret store. basic means username
+          and password from secret store. oauth2_client_credentials means client credentials
+          flow with token URL plus client id and secret from secret store.
+        x-ui-widget: select
+      secret_ref:
+        type: string
+        description: Secret store key; required when auth_scheme is not none
+        x-ui-widget: text
+    required:
+      - endpoint_url
+      - invocation_mode
+      - auth_scheme
+    allOf:
+      - if:
+          properties:
+            auth_scheme:
+              not:
+                const: none
+        then:
+          required:
+            - secret_ref
+      - if:
+          properties:
+            invocation_mode:
+              const: http_request
+        then:
+          required:
+            - method
+            - path
+      - if:
+          properties:
+            invocation_mode:
+              const: openapi_operation
+        then:
+          required:
+            - openapi_spec_ref
+            - operation_id
+    unevaluatedProperties: false
