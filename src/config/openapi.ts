@@ -1,4 +1,11 @@
-export const openApiDocument = {
+import { env } from "./env";
+import { catalogService } from "../services/catalog.service";
+
+export const buildOpenApiDocument = () => {
+  const connectorSubTypes = Object.keys(catalogService.getConnectors());
+  const connectorSubTypeExample = connectorSubTypes[0] ?? "connector";
+
+  return {
   openapi: "3.0.3",
   info: {
     title: "Connector Registry API",
@@ -6,7 +13,7 @@ export const openApiDocument = {
     description:
       "Connector-only API. Public connector routes are thin aliases over items rows where type is connector. No connectors table exists."
   },
-  servers: [{ url: "http://localhost:3000", description: "Local development server" }],
+  servers: [{ url: env.publicBaseUrl, description: env.openApiServerDescription }],
   tags: [
     { name: "Health" },
     { name: "Catalog" },
@@ -25,7 +32,7 @@ export const openApiDocument = {
     "/api/catalog/connectors": {
       get: {
         tags: ["Catalog"],
-        summary: "Return parsed config/connector.yml",
+        summary: "Return parsed connector catalog configuration",
         responses: { "200": { $ref: "#/components/responses/DataObject" } }
       }
     },
@@ -77,7 +84,7 @@ export const openApiDocument = {
         tags: ["Connectors"],
         summary: "Create or update connector",
         description:
-          "Without id, creates a new connector version 1. With id, updates latest DRAFT/ERROR or creates a new DRAFT version from latest PUBLISHED. registry_id is required. dependencies must be []. sub_type_version is read from config/connector.yml.",
+          "Without id, creates a new connector version 1. With id, updates latest DRAFT/ERROR or creates a new DRAFT version from latest PUBLISHED. registry_id is required. dependencies must be []. sub_type_version is read from the configured connector catalog.",
         requestBody: {
           required: true,
           content: { "application/json": { schema: { $ref: "#/components/schemas/CreateConnectorRequest" } } }
@@ -224,7 +231,7 @@ export const openApiDocument = {
         summary: "List connector publish outcome events",
         parameters: [
           { name: "include_read", in: "query", required: false, schema: { type: "boolean", example: false } },
-          { name: "user_id", in: "query", required: false, schema: { type: "string", example: "beta_user" } }
+          { name: "user_id", in: "query", required: false, schema: { type: "string", example: env.defaultActor } }
         ],
         responses: { "200": { $ref: "#/components/responses/ItemEventListData" } }
       }
@@ -333,7 +340,7 @@ export const openApiDocument = {
           name: { type: "string" },
           description: { type: "string", nullable: true },
           type: { type: "string", enum: ["connector"] },
-          sub_type: { type: "string", enum: ["service-bus", "mcp", "custom"] },
+          sub_type: { type: "string", enum: connectorSubTypes },
           registry_id: { type: "string" },
           sub_type_version: { type: "integer" },
           status: { type: "string", enum: ["DRAFT", "PUBLISHING", "PUBLISHED", "ERROR", "DELETED"] },
@@ -367,7 +374,7 @@ export const openApiDocument = {
         properties: {
           id: { type: "string", example: "reg_demo" },
           name: { type: "string", example: "Demo Registry" },
-          author: { type: "string", example: "beta_user" }
+          author: { type: "string", example: env.defaultActor }
         }
       },
       CreateConnectorRequest: {
@@ -379,8 +386,8 @@ export const openApiDocument = {
           name: { type: "string", example: "Claims Service Bus" },
           description: { type: "string", example: "Azure Service Bus connector." },
           type: { type: "string", enum: ["connector"] },
-          sub_type: { type: "string", enum: ["service-bus", "mcp", "custom"], example: "service-bus" },
-          author: { type: "string", example: "beta_user" },
+          sub_type: { type: "string", enum: connectorSubTypes, example: connectorSubTypeExample },
+          author: { type: "string", example: env.defaultActor },
           config: {
             type: "object",
             example: {
@@ -417,7 +424,7 @@ export const openApiDocument = {
         required: ["registry_id"],
         properties: {
           registry_id: { type: "string", example: "reg_default" },
-          author: { type: "string", example: "beta_user" }
+          author: { type: "string", example: env.defaultActor }
         }
       },
       PublishConnectorRequest: {
@@ -425,7 +432,7 @@ export const openApiDocument = {
         required: ["registry_id"],
         properties: {
           registry_id: { type: "string", example: "reg_default" },
-          user_id: { type: "string", example: "beta_user" }
+          user_id: { type: "string", example: env.defaultActor }
         }
       },
       ItemEvent: {
@@ -456,4 +463,7 @@ export const openApiDocument = {
       }
     }
   }
-} as const;
+  };
+};
+
+export const openApiDocument = buildOpenApiDocument();

@@ -1,10 +1,10 @@
 import fs from "fs";
 import pg from "pg";
-import { env } from "../src/config/env";
+import { getDatabaseConfig } from "../src/config/env";
 
 export const runSqlFile = async (filePath: string) => {
   const sql = fs.readFileSync(filePath, "utf8");
-  const client = new pg.Client({ connectionString: env.databaseUrl });
+  const client = new pg.Client(getDatabaseConfig());
 
   await client.connect();
   try {
@@ -15,7 +15,7 @@ export const runSqlFile = async (filePath: string) => {
 };
 
 export const runSql = async (sql: string) => {
-  const client = new pg.Client({ connectionString: env.databaseUrl });
+  const client = new pg.Client(getDatabaseConfig());
 
   await client.connect();
   try {

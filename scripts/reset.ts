@@ -1,8 +1,9 @@
 import path from "path";
+import { env } from "../src/config/env";
 import { runSql, runSqlFile } from "./runSql";
 
-const migrationPath = path.resolve(process.cwd(), "migrations", "001_init.sql");
-const seedPath = path.resolve(process.cwd(), "seeds", "seed.sql");
+const migrationPath = env.schemaMigrationPath;
+const seedPath = path.resolve(process.cwd(), process.env.SEED_SQL_FILE ?? path.join("seeds", "seed.sql"));
 
 const resetSql = `
 DROP TABLE IF EXISTS item_events;

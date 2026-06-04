@@ -3,11 +3,12 @@
 ## Project Structure
 
 - `src/app.ts`: creates the Express app and mounts the public routes.
-- `src/server.ts`: loads catalog config and starts the HTTP server.
-- `src/config/env.ts`: loads environment variables.
-- `src/config/openapi.ts`: connector-only OpenAPI document.
-- `src/db/pool.ts`: creates the PostgreSQL pool.
+- `src/server.ts`: loads catalog config, optionally creates missing tables, and starts the HTTP server.
+- `src/config/env.ts`: loads environment variables for database, SSL, catalog, docs, provider, and default actor settings.
+- `src/config/openapi.ts`: connector-only OpenAPI document built from configured public URL and connector catalog state.
+- `src/db/pool.ts`: lazily creates the PostgreSQL pool from configured connection settings.
 - `src/db/query.ts`: query and transaction helpers.
+- `src/db/schema.ts`: applies the idempotent schema migration on startup or through migration scripts.
 - `src/routes/connectors.routes.ts`: connector public API routes.
 - `src/routes/docs.routes.ts`: Swagger UI and OpenAPI JSON endpoints.
 - `src/controllers/connectors.controller.ts`: connector request/response handling.
@@ -15,7 +16,7 @@
 - `src/services/validation.service.ts`: connector validation and exported `validate_schema`.
 - `src/repositories/items.repository.ts`: raw SQL access for connector rows in `items`.
 - `src/middleware`: error and not-found middleware.
-- `config/connector.yml`: active connector catalog and schemas.
+- `config/connector.yml`: default active connector catalog and schemas.
 - `migrations`: raw SQL schema migration.
 - `seeds`: connector-only SQL seed data.
 - `tests`: Vitest test files.
@@ -30,7 +31,7 @@ flowchart LR
   Services --> Repositories["Repositories"]
   Repositories --> PostgreSQL["PostgreSQL"]
   Services --> ConnectorCatalog["Connector Catalog Loader"]
-  ConnectorCatalog --> ConnectorYml["config/connector.yml"]
+  ConnectorCatalog --> ConnectorYml["Configured connector catalog"]
 ```
 
 ## Data Model
@@ -56,14 +57,14 @@ There is no `connectors` table. Connector records are versioned rows in `items`.
 ## Swagger Flow
 
 - `GET /api-docs` serves the Swagger UI page.
-- The UI loads `GET /openapi.json`.
-- The OpenAPI document is maintained in `src/config/openapi.ts`.
+- The UI loads the configured OpenAPI JSON path.
+- The OpenAPI document is maintained in `src/config/openapi.ts` and uses `PUBLIC_BASE_URL`.
 - Swagger intentionally documents connector APIs, registry APIs, connector catalog, item events, and health only.
 
 ## Registry Flow
 
 - `POST /api/registries` validates `id` and `name`.
-- Missing `author` defaults to `beta_user`.
+- Missing `author` defaults to `DEFAULT_ACTOR`.
 - Duplicate IDs return `409 CONFLICT`.
 - `GET /api/registries` lists active registries by default.
 - `DELETE /api/registries/:id` soft deletes unless active connector items exist.
@@ -77,7 +78,7 @@ flowchart TD
   Request["POST /api/connectors"] --> Registry["Resolve ACTIVE registry_id"]
   Registry --> Type["Require type omitted or connector"]
   Type --> Version["Reject caller sub_type_version"]
-  Version --> Subtype["Resolve subtype version from connector YAML"]
+  Version --> Subtype["Resolve subtype version from connector catalog"]
   Subtype --> Dependencies["Require dependencies omitted or empty array"]
   Dependencies --> Validate["Validate config with validate_schema"]
   Validate --> Generate["Generate id from subtype and suffix if missing"]
@@ -120,7 +121,7 @@ flowchart TD
 
 - `registry_id` must reference an active registry.
 - `type` may be omitted or must be `connector`.
-- `sub_type` must exist in `config/connector.yml`.
+- `sub_type` must exist in the configured connector catalog.
 - Caller-provided `sub_type_version` is rejected.
 - `config` validates with exported `validate_schema(config, schema)`.
 - `dependencies` must be omitted or `[]`.
@@ -150,6 +151,7 @@ flowchart TD
 ## Extension Points
 
 - Add PostgreSQL integration tests once a local test database is available.
+- Add deployment-specific secret management for environment variables when needed.
 - Add a production queue for publish jobs.
 - Add real connector/provider calls behind connector publish handling.
 - Add auth middleware before the route layer.

@@ -6,24 +6,32 @@
 cd C:\Users\258746\Desktop\mono_table_app
 npm install
 Copy-Item .env.example .env
-npm run db:reset
 npm run dev
 ```
 
+Update `.env` before starting. Use `DATABASE_URL` for Azure PostgreSQL or another external database, or use the discrete `DB_*` fields for local/test databases. With `AUTO_MIGRATE=true`, missing tables are created automatically and existing tables are skipped.
+
 ## Manual Smoke Checks
 
-With the app running at `http://localhost:3000`, verify the connector-only baseline:
+With the app running, verify the connector-only baseline:
 
 ```powershell
-curl.exe http://localhost:3000/health
-curl.exe http://localhost:3000/api/catalog/connectors
-curl.exe http://localhost:3000/openapi.json
+$baseUrl = $env:PUBLIC_BASE_URL
+if (-not $baseUrl) { $baseUrl = "http://localhost:3000" }
+$openApiPath = $env:OPENAPI_JSON_PATH
+if (-not $openApiPath) { $openApiPath = "/openapi.json" }
+
+curl.exe "$baseUrl/health"
+curl.exe "$baseUrl/api/catalog/connectors"
+curl.exe "$baseUrl$openApiPath"
 ```
 
 Open Swagger UI:
 
 ```powershell
-Start-Process http://localhost:3000/api-docs
+$docsPath = $env:API_DOCS_PATH
+if (-not $docsPath) { $docsPath = "/api-docs" }
+Start-Process "$baseUrl$docsPath"
 ```
 
 ## Removed Route Checks
@@ -31,10 +39,10 @@ Start-Process http://localhost:3000/api-docs
 These routes are intentionally removed and should return 404:
 
 ```powershell
-curl.exe http://localhost:3000/
-curl.exe http://localhost:3000/api/catalog/agents
-curl.exe http://localhost:3000/api/catalog/provider-models
-curl.exe http://localhost:3000/api/items
+curl.exe "$baseUrl/"
+curl.exe "$baseUrl/api/catalog/agents"
+curl.exe "$baseUrl/api/catalog/provider-models"
+curl.exe "$baseUrl/api/items"
 ```
 
 ## Build And Test
@@ -56,9 +64,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-up.ps1
 After startup, check:
 
 ```powershell
-curl.exe http://localhost:3000/health
-curl.exe http://localhost:3000/api/catalog/connectors
-curl.exe http://localhost:3000/openapi.json
+curl.exe "$baseUrl/health"
+curl.exe "$baseUrl/api/catalog/connectors"
+curl.exe "$baseUrl$openApiPath"
 ```
 
 Stop the stack:

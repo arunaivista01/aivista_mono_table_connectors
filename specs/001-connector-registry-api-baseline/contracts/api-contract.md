@@ -36,7 +36,7 @@ The following routes must remain unavailable:
 - `registry_id` is required on all connector APIs.
 - Caller-provided `type` may be omitted or must be `connector`.
 - Caller-provided `sub_type_version` is rejected.
-- `sub_type_version` is resolved from `config/connector.yml`.
+- `sub_type_version` is resolved from the configured connector catalog.
 - `dependencies` must be omitted or `[]`.
 - Connector `config` must validate with `validate_schema(config, schema)`.
 
@@ -66,4 +66,4 @@ Successful connector mutation responses must include:
 
 ## OpenAPI Contract
 
-`GET /openapi.json` must document active public routes and must not document removed routes.
+The configured OpenAPI JSON route, defaulting to `GET /openapi.json`, must document active public routes and must not document removed routes.

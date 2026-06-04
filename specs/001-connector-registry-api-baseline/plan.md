@@ -18,6 +18,7 @@ Document the current implementation architecture and quality gates so future fea
 - Supertest
 - OpenAPI/Swagger UI
 - Podman
+- dotenv-backed runtime configuration
 
 ## Architecture
 
@@ -27,7 +28,8 @@ Document the current implementation architecture and quality gates so future fea
 - Repositories execute raw SQL.
 - Validation service loads connector schema and validates config.
 - PostgreSQL persists registries, items, and item_events.
-- Podman runs API and PostgreSQL locally.
+- Startup can apply the idempotent raw SQL migration before listening.
+- Podman runs API with local PostgreSQL or an externally supplied PostgreSQL URL.
 
 ## Source Files
 
@@ -35,7 +37,9 @@ List expected key files:
 
 - src/app.ts
 - src/server.ts
+- src/config/env.ts
 - src/config/openapi.ts
+- src/db/schema.ts
 - src/routes/connectors.routes.ts
 - src/controllers/connectors.controller.ts
 - src/services/connectors.service.ts
@@ -60,6 +64,8 @@ List expected key files:
 - No agent/workflow/provider-model public routes.
 - Connector publish is simulated.
 - `item_events` logs publish outcomes.
+- Database, SSL, catalog, docs, provider, and default actor settings are environment-backed.
+- New environments rely on `AUTO_MIGRATE=true` and idempotent table/index creation.
 
 ## Quality Gates
 
@@ -69,6 +75,7 @@ List expected key files:
 - /health smoke test
 - /api-docs smoke test
 - /openapi.json contract inspection
+- schema startup check against PostgreSQL when database setup changes
 
 ## Risk Areas
 
@@ -78,6 +85,7 @@ List expected key files:
 - Stale docs referring to agents/workflows as active scope.
 - Database reset required after schema changes.
 - Podman scripts must remain Windows/PowerShell friendly.
+- Environment defaults must remain overridable for Azure PostgreSQL and other managed database deployments.
 
 ## No Code Changes Required
 

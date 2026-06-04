@@ -3,8 +3,9 @@
 ## Prerequisites
 
 - Node.js with npm
-- PostgreSQL
+- PostgreSQL 14 or later, or access to Azure Database for PostgreSQL / another external PostgreSQL service
 - PowerShell
+- Podman for container verification
 
 ## Setup And Run
 
@@ -12,9 +13,10 @@
 cd C:\Users\258746\Desktop\mono_table_app
 npm install
 Copy-Item .env.example .env
-npm run db:reset
 npm run dev
 ```
+
+Before starting, set database values in `.env`. Use `DATABASE_URL` for Azure PostgreSQL or another external service, or use the discrete `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` settings. Keep `AUTO_MIGRATE=true` for new environments so missing tables are created automatically.
 
 Build and test:
 
@@ -41,14 +43,18 @@ The baseline spec for the completed connector-only backend is `specs/001-connect
 ## Swagger UI
 
 ```powershell
-Start-Process http://localhost:3000/api-docs
+$baseUrl = $env:PUBLIC_BASE_URL
+if (-not $baseUrl) { $baseUrl = "http://localhost:3000" }
+$docsPath = $env:API_DOCS_PATH
+if (-not $docsPath) { $docsPath = "/api-docs" }
+Start-Process "$baseUrl$docsPath"
 ```
 
 `GET /` intentionally returns 404. Agent catalog and provider model endpoints are intentionally removed.
 
 ## Podman Run
 
-The Podman workflow builds the app image, starts PostgreSQL, resets/seeds the connector database, and runs the API container.
+The Podman workflow builds the app image, starts local PostgreSQL when no external database URL is supplied, resets/seeds the connector database by default, and runs the API container.
 
 ```powershell
 cd C:\Users\258746\Desktop\mono_table_app
@@ -58,7 +64,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-up.ps1
 Open:
 
 ```powershell
-Start-Process http://localhost:3000/api-docs
+$baseUrl = $env:PUBLIC_BASE_URL
+if (-not $baseUrl) { $baseUrl = "http://localhost:3000" }
+$docsPath = $env:API_DOCS_PATH
+if (-not $docsPath) { $docsPath = "/api-docs" }
+Start-Process "$baseUrl$docsPath"
 ```
 
 Stop containers:
@@ -67,34 +77,43 @@ Stop containers:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-down.ps1
 ```
 
-The PostgreSQL named volume `itemregistry-pgdata` is preserved by the stop script. The start script runs `dist/scripts/reset.js`, so the app tables are reset and seeded each time it starts the stack.
+The PostgreSQL named volume is preserved by the stop script. Set `DATABASE_URL` or `ITEMREGISTRY_DATABASE_URL` to use Azure PostgreSQL or another external database instead of the local DB container. Set `ITEMREGISTRY_RESET_ON_START=false` to run only the idempotent schema migration.
 
 ## Connector Workflow
+
+Initialize shared values:
+
+```powershell
+$baseUrl = $env:PUBLIC_BASE_URL
+if (-not $baseUrl) { $baseUrl = "http://localhost:3000" }
+$actor = $env:DEFAULT_ACTOR
+if (-not $actor) { $actor = "beta_user" }
+```
 
 Health:
 
 ```powershell
-curl.exe http://localhost:3000/health
+curl.exe "$baseUrl/health"
 ```
 
 Connector catalog:
 
 ```powershell
-curl.exe http://localhost:3000/api/catalog/connectors
+curl.exe "$baseUrl/api/catalog/connectors"
 ```
 
 Create registry:
 
 ```powershell
-curl.exe -X POST http://localhost:3000/api/registries `
+curl.exe -X POST "$baseUrl/api/registries" `
   -H "Content-Type: application/json" `
-  -d "{\"id\":\"reg_demo\",\"name\":\"Demo Registry\",\"author\":\"beta_user\"}"
+  -d "{\"id\":\"reg_demo\",\"name\":\"Demo Registry\",\"author\":\"$actor\"}"
 ```
 
 Create connector:
 
 ```powershell
-curl.exe -X POST http://localhost:3000/api/connectors `
+curl.exe -X POST "$baseUrl/api/connectors" `
   -H "Content-Type: application/json" `
   -d "{\"registry_id\":\"reg_demo\",\"name\":\"Claims Service Bus\",\"sub_type\":\"service-bus\",\"config\":{\"namespace\":\"claims.servicebus.windows.net\",\"topic\":\"claims\",\"auth\":{\"type\":\"managed_identity\"}}}"
 ```
@@ -102,35 +121,35 @@ curl.exe -X POST http://localhost:3000/api/connectors `
 List connectors:
 
 ```powershell
-curl.exe "http://localhost:3000/api/connectors?registry_id=reg_demo"
-curl.exe "http://localhost:3000/api/connectors?registry_id=reg_demo&status=DRAFT,PUBLISHED"
-curl.exe "http://localhost:3000/api/connectors?registry_id=reg_demo&config_key=namespace"
+curl.exe "$baseUrl/api/connectors?registry_id=reg_demo"
+curl.exe "$baseUrl/api/connectors?registry_id=reg_demo&status=DRAFT,PUBLISHED"
+curl.exe "$baseUrl/api/connectors?registry_id=reg_demo&config_key=namespace"
 ```
 
 Get connector:
 
 ```powershell
-curl.exe "http://localhost:3000/api/connectors/service_bus_conn_x7k2/1?registry_id=reg_default"
+curl.exe "$baseUrl/api/connectors/service_bus_conn_x7k2/1?registry_id=reg_default"
 ```
 
 Publish connector:
 
 ```powershell
-curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1/publish `
+curl.exe -X POST "$baseUrl/api/connectors/service_bus_conn_x7k2/1/publish" `
   -H "Content-Type: application/json" `
-  -d "{\"registry_id\":\"reg_default\",\"user_id\":\"beta_user\"}"
+  -d "{\"registry_id\":\"reg_default\",\"user_id\":\"$actor\"}"
 ```
 
 Get versions:
 
 ```powershell
-curl.exe "http://localhost:3000/api/connectors/service_bus_conn_x7k2/versions?registry_id=reg_default"
+curl.exe "$baseUrl/api/connectors/service_bus_conn_x7k2/versions?registry_id=reg_default"
 ```
 
 Create from version:
 
 ```powershell
-curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1 `
+curl.exe -X POST "$baseUrl/api/connectors/service_bus_conn_x7k2/1" `
   -H "Content-Type: application/json" `
   -d "{\"registry_id\":\"reg_default\"}"
 ```
@@ -138,7 +157,7 @@ curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1 `
 Update connector:
 
 ```powershell
-curl.exe -X PATCH http://localhost:3000/api/connectors/mcp_connector_m1/1 `
+curl.exe -X PATCH "$baseUrl/api/connectors/mcp_connector_m1/1" `
   -H "Content-Type: application/json" `
   -d "{\"registry_id\":\"reg_default\",\"config\":{\"url\":\"https://mcp.example.internal/v2\"}}"
 ```
@@ -146,9 +165,9 @@ curl.exe -X PATCH http://localhost:3000/api/connectors/mcp_connector_m1/1 `
 Delete connector:
 
 ```powershell
-curl.exe -X DELETE "http://localhost:3000/api/connectors/mcp_connector_m1/1?registry_id=reg_default"
+curl.exe -X DELETE "$baseUrl/api/connectors/mcp_connector_m1/1?registry_id=reg_default"
 
-curl.exe -X POST http://localhost:3000/api/connectors/delete `
+curl.exe -X POST "$baseUrl/api/connectors/delete" `
   -H "Content-Type: application/json" `
   -d "{\"id\":\"mcp_connector_m1\",\"version\":1,\"registry_id\":\"reg_default\"}"
 ```
@@ -156,8 +175,8 @@ curl.exe -X POST http://localhost:3000/api/connectors/delete `
 Item events:
 
 ```powershell
-curl.exe http://localhost:3000/api/item-events
-curl.exe -X PATCH http://localhost:3000/api/item-events/<event_id>
+curl.exe "$baseUrl/api/item-events"
+curl.exe -X PATCH "$baseUrl/api/item-events/<event_id>"
 ```
 
 ## Notes
@@ -166,5 +185,6 @@ curl.exe -X PATCH http://localhost:3000/api/item-events/<event_id>
 - Connector dependencies must always be `[]`.
 - Connector publish leaves `runtime_ref` as `NULL`.
 - `item_events` logs publish outcomes only: `publish_succeeded` and `publish_failed`.
-- If the database already exists from the broader app, run `npm run db:reset`.
+- If the database already exists from the broader app and should be replaced, run `npm run db:reset`. Otherwise, use `AUTO_MIGRATE=true` to create only missing tables.
+- Runtime values are configured through `.env` and environment variables; do not edit source code for database, catalog, docs, provider, or default actor changes.
 - Do not run Spec Kit `--force` initialization unless the generated scaffold overwrite risk has been reviewed.

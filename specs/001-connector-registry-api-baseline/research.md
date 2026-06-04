@@ -38,12 +38,30 @@ Rationale: Real provider calls, secret storage, queues, and cloud deployment are
 
 Consequence: Publish must leave `runtime_ref = NULL` and write only `publish_succeeded` or `publish_failed`.
 
+### Use environment-backed runtime configuration
+
+Decision: Database, SSL, catalog, docs, provider, and default actor values are configured through environment variables.
+
+Rationale: The app must run in local, test, Azure PostgreSQL, and other external database environments without source edits.
+
+Consequence: Future work must add new operational settings to `.env.example`, `src/config/env.ts`, docs, and tests instead of hardcoding them inside services or scripts.
+
+### Apply idempotent schema setup at startup
+
+Decision: Startup can run the configured raw SQL migration before the API listens.
+
+Rationale: New environments should not require manual table creation, while existing tables should be skipped.
+
+Consequence: Migration SQL must keep table and index creation idempotent.
+
 ## Verified Baseline Sources
 
 - `src/app.ts` mounts health, docs, catalog, registries, connectors, and item-events routes.
 - `src/config/openapi.ts` documents connector-only public paths.
-- `config/connector.yml` is the active connector catalog file.
-- `migrations/001_init.sql` creates `registries`, `items`, and `item_events`.
+- `config/connector.yml` is the default connector catalog file.
+- `src/config/env.ts` centralizes runtime configuration.
+- `src/db/schema.ts` applies the configured idempotent schema migration.
+- `migrations/001_init.sql` creates missing `registries`, `items`, and `item_events` tables.
 - `tests/app.test.ts` checks removed catalog and generic item routes.
 
 ## Risk Register
@@ -54,4 +72,6 @@ Consequence: Publish must leave `runtime_ref = NULL` and write only `publish_suc
 - Accepting caller-provided `sub_type_version`.
 - Allowing connector dependencies other than `[]`.
 - Writing stale OpenAPI entries for removed endpoints.
+- Reintroducing hardcoded database, catalog, docs, provider, or default actor values.
+- Breaking automatic schema setup for new databases.
 - Updating code without refreshing `Readme.md`, `specs.md`, `runbook.md`, `Agents.md`, and KT docs.

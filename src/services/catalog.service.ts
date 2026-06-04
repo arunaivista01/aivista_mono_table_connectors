@@ -1,15 +1,15 @@
 import fs from "fs";
-import path from "path";
 import yaml from "js-yaml";
+import { env } from "../config/env";
 import { ConnectorMap } from "../types";
 
 export class CatalogService {
-  private readonly configDir: string;
+  private readonly connectorCatalogPath: string;
   private connectors: ConnectorMap;
 
-  constructor(configDir = path.resolve(process.cwd(), "config")) {
-    this.configDir = configDir;
-    this.connectors = this.loadYaml<ConnectorMap>("connector.yml");
+  constructor(connectorCatalogPath = env.connectorCatalogPath) {
+    this.connectorCatalogPath = connectorCatalogPath;
+    this.connectors = this.loadYaml<ConnectorMap>(this.connectorCatalogPath);
   }
 
   getConnectors() {
@@ -21,17 +21,14 @@ export class CatalogService {
   }
 
   assertLoaded() {
-    const requiredConnectors = ["service-bus", "mcp", "custom"];
-
-    for (const key of requiredConnectors) {
+    for (const key of env.requiredConnectorSubtypes) {
       if (!this.connectors[key]) {
-        throw new Error(`Missing connector.yml entry: ${key}`);
+        throw new Error(`Missing connector catalog entry: ${key}`);
       }
     }
   }
 
-  private loadYaml<T>(fileName: string): T {
-    const filePath = path.join(this.configDir, fileName);
+  private loadYaml<T>(filePath: string): T {
     const raw = fs.readFileSync(filePath, "utf8");
     return yaml.load(raw) as T;
   }

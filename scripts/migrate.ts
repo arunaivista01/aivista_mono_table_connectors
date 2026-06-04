@@ -1,11 +1,9 @@
-import path from "path";
-import { runSqlFile } from "./runSql";
+import { env } from "../src/config/env";
+import { ensureDatabaseSchema } from "../src/db/schema";
 
-const migrationPath = path.resolve(process.cwd(), "migrations", "001_init.sql");
-
-runSqlFile(migrationPath)
+ensureDatabaseSchema()
   .then(() => {
-    console.log("Applied migrations/001_init.sql");
+    console.log(`Applied schema migration: ${env.schemaMigrationPath}`);
   })
   .catch((error) => {
     console.error("Migration failed", error);

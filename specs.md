@@ -31,6 +31,7 @@ Future work must use the constitution and baseline spec as the regression contra
 - Vitest and Supertest: endpoint and service tests without requiring a live database for most checks.
 - OpenAPI + Swagger UI: in-app API browser at `/api-docs`, backed by `/openapi.json`.
 - Podman: local container workflow for the API plus PostgreSQL.
+- dotenv-backed environment configuration: database, SSL, catalog, docs, provider, and default actor settings are configurable without source changes.
 
 ## PostgreSQL Schema Approach
 
@@ -54,7 +55,7 @@ The current schema intentionally has no namespace field on registries, items, AP
 - `item_events`
 - documented indexes
 
-There is no migration ledger table. The `db:migrate` script applies only `migrations/001_init.sql`.
+There is no migration ledger table. The `db:migrate` script applies the configured `DB_MIGRATION_FILE`, which defaults to `migrations/001_init.sql`. The migration is idempotent: table and index creation uses `IF NOT EXISTS`, so new environments create missing tables and existing tables are skipped.
 
 ## YAML Catalog Approach
 
@@ -62,7 +63,7 @@ The public catalog endpoint is connector-only:
 
 - `GET /api/catalog/connectors`
 
-The app keeps YAML assets under `config/` for startup validation and future extension, but only connector catalog data is exposed through the public API. Removed public catalog routes for agents and provider models return 404.
+The app keeps YAML assets under `config/` for startup validation and future extension, but only connector catalog data is exposed through the public API. The active connector catalog path is configured with `CONNECTOR_CATALOG_PATH` or `CONFIG_DIR` plus `CONNECTOR_CATALOG_FILE`. Removed public catalog routes for agents and provider models return 404.
 
 ## Validation Approach
 
@@ -70,7 +71,7 @@ The app keeps YAML assets under `config/` for startup validation and future exte
 
 - registry create input
 - active registry resolution
-- connector subtype existence in `config/connector.yml`
+- connector subtype existence in the configured connector catalog
 - connector config with exported `validate_schema(config, schema)`
 - connector dependencies, which must always be `[]`
 
@@ -99,6 +100,8 @@ Errors use:
 ```
 
 Swagger UI is served from `GET /api-docs`. The OpenAPI JSON document is served from `GET /openapi.json`.
+
+The docs paths can be changed with `API_DOCS_PATH` and `OPENAPI_JSON_PATH`. The OpenAPI server URL is configured with `PUBLIC_BASE_URL`.
 
 ## Public API Surface
 
@@ -156,15 +159,26 @@ Tests cover:
 - connector create/update/delete/version/publish service behavior
 - item event read update service behavior
 
-Full PostgreSQL integration validation is documented in `runbook.md` because this environment does not expose a ready local PostgreSQL server by default.
+Full PostgreSQL integration validation is documented in `runbook.md`. It can run against local PostgreSQL, the Podman PostgreSQL container, Azure PostgreSQL, or another external PostgreSQL service by changing environment variables.
 
 ## Container Approach
 
-`Containerfile` builds the API with a Node 22 Alpine build stage and runs it with production dependencies only. `scripts/podman-up.ps1` starts PostgreSQL 16, resets/seeds the documented app tables, starts the API container, and waits for `/health`. `scripts/podman-down.ps1` stops the containers while preserving the PostgreSQL named volume.
+`Containerfile` builds the API with a Node 22 Alpine build stage and runs it with production dependencies only. `scripts/podman-up.ps1` starts PostgreSQL 16 only when no external database URL is supplied, resets/seeds the documented app tables by default, starts the API container, and waits for `/health`. `scripts/podman-down.ps1` stops the configured containers while preserving the PostgreSQL named volume.
+
+## Configuration Contract
+
+Runtime behavior must be controlled with environment variables rather than source edits. Key settings include:
+
+- `DATABASE_URL` or `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`
+- `DB_SSL` and `DB_SSL_REJECT_UNAUTHORIZED` for managed PostgreSQL services
+- `AUTO_MIGRATE` and `DB_MIGRATION_FILE` for schema creation
+- `CONFIG_DIR`, `CONNECTOR_CATALOG_FILE`, `CONNECTOR_CATALOG_PATH`, and `REQUIRED_CONNECTOR_SUBTYPES`
+- `ACTIVE_PROVIDER` and `DEFAULT_ACTOR`
+- `PUBLIC_BASE_URL`, `OPENAPI_JSON_PATH`, `API_DOCS_PATH`, and Swagger asset URLs
 
 ## Assumptions
 
-- `beta_user` is the application-layer default author and user during beta.
+- `DEFAULT_ACTOR` supplies the application-layer default author and user during beta; the sample environment sets it to `beta_user`.
 - The solution intentionally has no registry or item namespace field.
 - The public app is connector-only even though some inactive source files remain for future extension.
 - Publish is simulated only and performs no cloud calls.
@@ -187,7 +201,7 @@ Full PostgreSQL integration validation is documented in `runbook.md` because thi
 |---|---|---|---|
 | PostgreSQL schema | Raw SQL | `migrations/001_init.sql` | Exact documented tables |
 | Seed data | Raw SQL | `seeds/seed.sql` | Connector-only demo rows |
-| Connector YAML | js-yaml | `config/connector.yml` | Connector subtype schemas |
+| Connector YAML | js-yaml | `config/connector.yml` by default | Connector subtype schemas |
 | Validation | AJV | `src/services/validation.service.ts` | `validate_schema` and connector validation |
 | Registry APIs | Express | `src/routes/registries.routes.ts` | Registry CRUD |
 | Connector APIs | Express | `src/routes/connectors.routes.ts` | Public item API surface |
@@ -195,3 +209,5 @@ Full PostgreSQL integration validation is documented in `runbook.md` because thi
 | Item events | PostgreSQL + Express | `src/routes/itemEvents.routes.ts` | Publish notifications |
 | Swagger UI | OpenAPI + Swagger UI CDN | `src/routes/docs.routes.ts` | Connector-only API browser |
 | Podman stack | Podman + PostgreSQL | `Containerfile`, `scripts/podman-up.ps1` | Containerized local run |
+| Runtime config | dotenv | `src/config/env.ts`, `.env.example` | External database and catalog configuration |
+| Auto schema setup | Raw SQL + pg | `src/db/schema.ts`, `migrations/001_init.sql` | Startup table creation when enabled |

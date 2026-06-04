@@ -47,13 +47,13 @@ Forbidden tables:
 
 ## Exact YAML File Requirements
 
-Required files:
+Default catalog file:
 
 - `config/connector.yml`
 
 Active public catalog:
 
-- `config/connector.yml`
+- the configured connector catalog path, defaulting to `config/connector.yml`
 
 Forbidden file names:
 
@@ -107,6 +107,9 @@ Removed public routes:
 - Keep table names, column names, data types, constraints, and index names exact.
 - Keep layers clean: routes, controllers, services, repositories, middleware, and types.
 - Do not put real secrets in source files.
+- Database, SSL, catalog, docs, provider, and default actor values must be configurable without source changes.
+- The app must support Azure PostgreSQL or another external PostgreSQL database through `DATABASE_URL` and SSL settings.
+- New environments must create missing database tables automatically when `AUTO_MIGRATE=true`; existing tables must be skipped.
 - Keep Swagger connector-only.
 - Keep documentation connector-only.
 
@@ -114,7 +117,7 @@ Removed public routes:
 
 - Registry creation requires `id` and `name`.
 - All connector create/update/publish operations require an `ACTIVE` registry.
-- Connector subtypes must exist in `config/connector.yml`.
+- Connector subtypes must exist in the configured connector catalog.
 - Connector config must validate against the correct connector schema.
 - Export `validate_schema(config, schema)` from the validation service.
 - Connector dependencies must always be `[]`.
@@ -172,3 +175,5 @@ Removed public routes:
 - Publish simulation creates success/failure events.
 - Documentation files exist with setup, runbook, diagrams, and traceability.
 - Swagger UI is available at `/api-docs` and documents the connector-only API.
+- `.env.example` documents prerequisites and all required runtime configuration.
+- Startup schema creation is idempotent and can run against local or managed PostgreSQL.

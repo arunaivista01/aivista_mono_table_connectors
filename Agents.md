@@ -6,7 +6,7 @@ Build and maintain a connector-only API app backed by PostgreSQL mono-table pers
 
 ## Current Build Status
 
-The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_table_app`. The app keeps raw SQL tables `registries`, `items`, and `item_events`, serves Swagger UI at `/api-docs`, and no longer exposes the root landing route, agent catalog route, provider-model catalog route, or generic `/api/items` routes. The TypeScript build passes, Vitest passes with 28 tests, and the Podman stack is available through `scripts/podman-up.ps1`.
+The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_table_app`. The app keeps raw SQL tables `registries`, `items`, and `item_events`, serves Swagger UI at the configured docs path, and no longer exposes the root landing route, agent catalog route, provider-model catalog route, or generic `/api/items` routes. Runtime database, SSL, catalog, docs, provider, and default actor settings are environment-backed. The TypeScript build passes, Vitest passes with 28 tests, and the Podman stack is available through `scripts/podman-up.ps1`.
 
 ## Spec-Driven Development Rules
 
@@ -14,6 +14,7 @@ The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_t
 - Use `specs/001-connector-registry-api-baseline/spec.md` as the current regression contract.
 - Create or update a spec, plan, tasks, and verification notes before implementation.
 - Keep connector-only API scope unless a new approved spec expands it.
+- Keep operational values configurable through environment variables; do not hardcode database, catalog, docs, provider, or default actor values in service code.
 - Update `Readme.md`, `specs.md`, `runbook.md`, `Agents.md`, and KT docs after functional changes.
 
 ## Steps Completed
@@ -52,7 +53,6 @@ The connector-only implementation is complete in `C:\Users\258746\Desktop\mono_t
 cd C:\Users\258746\Desktop\mono_table_app
 npm install
 Copy-Item .env.example .env
-npm run db:reset
 npm run dev
 npm test
 ```
@@ -60,17 +60,22 @@ npm test
 Swagger UI:
 
 ```powershell
-Start-Process http://localhost:3000/api-docs
+$baseUrl = $env:PUBLIC_BASE_URL
+if (-not $baseUrl) { $baseUrl = "http://localhost:3000" }
+$docsPath = $env:API_DOCS_PATH
+if (-not $docsPath) { $docsPath = "/api-docs" }
+Start-Process "$baseUrl$docsPath"
 ```
 
 ## Handoff Notes
 
 - `Readme.md` is intentionally named with only the first letter capitalized.
-- `config/connector.yml` is the active public catalog source.
+- `config/connector.yml` is the default public catalog source; `CONNECTOR_CATALOG_PATH` or `CONFIG_DIR` plus `CONNECTOR_CATALOG_FILE` can override it.
 - Other YAML assets may remain in the repo for future extension, but they are not public API surfaces.
 - Publish is simulated only and does not call AWS, Azure, GCP, or connector providers.
 - SSE stream endpoint is out of scope.
-- Swagger UI is served at `/api-docs`; OpenAPI JSON is served at `/openapi.json`.
+- Swagger UI and OpenAPI JSON use `API_DOCS_PATH` and `OPENAPI_JSON_PATH`, defaulting to `/api-docs` and `/openapi.json`.
+- New environments should keep `AUTO_MIGRATE=true` so missing tables are created automatically. Existing tables are skipped.
 - The namespace field was removed from schema, API requests, Swagger, tests, and docs. Keep it out unless explicitly reintroduced.
 
 ## Continuation Guide

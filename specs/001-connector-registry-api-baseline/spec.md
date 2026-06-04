@@ -22,7 +22,7 @@ As an API consumer, I can create, list, get, update, delete, and version connect
 
 ### Story 3 - Validate connector configuration
 
-As an API consumer, invalid connector config is rejected using `config/connector.yml`.
+As an API consumer, invalid connector config is rejected using the configured connector catalog, which defaults to `config/connector.yml`.
 
 ### Story 4 - Publish connector
 
@@ -36,15 +36,19 @@ As an API consumer, I can read and mark connector publish outcome events as read
 
 As a developer, I can run the API manually or through Podman with PostgreSQL.
 
+### Story 7 - Configure new environments
+
+As an operator, I can point the app at local, Azure, or other external PostgreSQL databases and update catalog/docs/provider/default actor settings without changing source code.
+
 ## Functional Requirements
 
 - FR-001: The app SHALL expose `/api/connectors` as the public connector API.
 - FR-002: The app SHALL store connectors in `items` where `type = 'connector'`.
 - FR-003: The app SHALL NOT create or use a `connectors` table.
 - FR-004: The app SHALL require `registry_id` for all connector APIs.
-- FR-005: The app SHALL validate connector `sub_type` against `config/connector.yml`.
+- FR-005: The app SHALL validate connector `sub_type` against the configured connector catalog.
 - FR-006: The app SHALL reject caller-provided `sub_type_version`.
-- FR-007: The app SHALL resolve `sub_type_version` from `config/connector.yml`.
+- FR-007: The app SHALL resolve `sub_type_version` from the configured connector catalog.
 - FR-008: The app SHALL validate connector config using `validate_schema(config, schema)`.
 - FR-009: The app SHALL enforce connector dependencies as `[]`.
 - FR-010: The app SHALL create new connectors as version `1` with status `DRAFT`.
@@ -66,6 +70,10 @@ As a developer, I can run the API manually or through Podman with PostgreSQL.
 - FR-026: The app SHALL NOT expose generic public `/api/items` routes.
 - FR-027: Swagger SHALL document only active public APIs.
 - FR-028: Podman workflow SHALL run API plus PostgreSQL.
+- FR-029: Runtime database, SSL, catalog, docs, provider, and default actor settings SHALL be configurable by environment variables.
+- FR-030: The app SHALL support `DATABASE_URL` for Azure PostgreSQL and other external PostgreSQL services.
+- FR-031: The app SHALL support discrete `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` settings for local/test databases.
+- FR-032: Startup schema setup SHALL create missing app tables automatically when enabled and skip tables that already exist.
 
 ## API Contract Summary
 
@@ -102,7 +110,7 @@ Removed endpoints:
 
 - `registry_id` is required for connector APIs.
 - Connector `type` may be omitted or must be `connector`.
-- `sub_type` must be one of the keys in `config/connector.yml`.
+- `sub_type` must be one of the keys in the configured connector catalog.
 - `sub_type_version` must not be accepted from callers.
 - Connector config must pass `validate_schema`.
 - Connector dependencies must be omitted or `[]`.
@@ -112,6 +120,7 @@ Removed endpoints:
 
 - Use PostgreSQL.
 - Use raw SQL migrations.
+- Use idempotent table/index creation for startup schema setup.
 - Required tables:
   - `registries`
   - `items`
@@ -147,3 +156,5 @@ Removed endpoints:
 - AC-010: Connector publish creates item events.
 - AC-011: Connector publish leaves runtime_ref null.
 - AC-012: Docs remain connector-only.
+- AC-013: A new database environment can be initialized without manual table creation when `AUTO_MIGRATE=true`.
+- AC-014: Azure PostgreSQL or another external PostgreSQL service can be selected through environment variables without code changes.

@@ -3,6 +3,7 @@ import {
   RegistriesRepository,
   registriesRepository
 } from "../repositories/registries.repository";
+import { env } from "../config/env";
 import { conflictError, notFoundError } from "../types/errors";
 import { validationService, ValidationService } from "./validation.service";
 
@@ -18,7 +19,7 @@ export class RegistriesService {
     const record: CreateRegistryRecord = {
       id: String(input.id),
       name: String(input.name),
-      author: typeof input.author === "string" && input.author.trim() ? input.author : "beta_user"
+      author: typeof input.author === "string" && input.author.trim() ? input.author : env.defaultActor
     };
 
     try {

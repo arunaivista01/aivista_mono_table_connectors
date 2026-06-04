@@ -1,12 +1,12 @@
-import { pool, Queryable } from "./pool";
+import { getPool, Queryable } from "./pool";
 
 import pg from "pg";
 
 export const query = <T extends pg.QueryResultRow = pg.QueryResultRow>(text: string, params?: unknown[]) =>
-  pool.query<T>(text, params);
+  getPool().query<T>(text, params);
 
 export const withTransaction = async <T>(callback: (client: Queryable) => Promise<T>): Promise<T> => {
-  const client = await pool.connect();
+  const client = await getPool().connect();
 
   try {
     await client.query("BEGIN");

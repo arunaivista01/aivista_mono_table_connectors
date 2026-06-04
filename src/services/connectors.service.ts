@@ -169,7 +169,7 @@ export class ConnectorsService {
           }
 
           const newVersion = (await this.items.getMaxVersion(id, client)) + 1;
-          const author = typeof input.author === "string" && input.author.trim() ? input.author : "beta_user";
+          const author = typeof input.author === "string" && input.author.trim() ? input.author : env.defaultActor;
           const created = await this.items.create(
             this.buildCreateRecord({
               id,
@@ -214,7 +214,7 @@ export class ConnectorsService {
       throw notFoundError(`Connector not found: ${id}:${version}`);
     }
 
-    const userId = typeof input.user_id === "string" && input.user_id.trim() ? input.user_id : "beta_user";
+    const userId = typeof input.user_id === "string" && input.user_id.trim() ? input.user_id : env.defaultActor;
     setImmediate(() => {
       this.processPublish(id, version, userId).catch((error) => {
         console.error("Connector publish simulation failed unexpectedly", error);
@@ -224,7 +224,7 @@ export class ConnectorsService {
     return this.toMutationResponse(publishing);
   }
 
-  async processPublish(id: string, version: number, userId = "beta_user") {
+  async processPublish(id: string, version: number, userId = env.defaultActor) {
     const connector = await this.items.findByIdVersion(id, version);
     if (!connector || connector.type !== "connector") {
       throw notFoundError(`Connector not found: ${id}:${version}`);
@@ -279,7 +279,7 @@ export class ConnectorsService {
             subTypeVersion,
             config,
             status: "DRAFT",
-            author: typeof input.author === "string" && input.author.trim() ? input.author : "beta_user"
+            author: typeof input.author === "string" && input.author.trim() ? input.author : env.defaultActor
           })
         );
       } catch (error) {
@@ -334,7 +334,7 @@ export class ConnectorsService {
         subTypeVersion: connector.sub_type_version,
         config,
         status: "DRAFT",
-        author: typeof input.author === "string" && input.author.trim() ? input.author : "beta_user"
+        author: typeof input.author === "string" && input.author.trim() ? input.author : env.defaultActor
       })
     );
 
@@ -422,7 +422,7 @@ export class ConnectorsService {
 
   private rejectCallerSubTypeVersion(input: Record<string, unknown>) {
     if (input.sub_type_version !== undefined) {
-      throw validationError("sub_type_version is read from config/connector.yml and must not be provided");
+      throw validationError("sub_type_version is read from the configured connector catalog and must not be provided");
     }
   }
 

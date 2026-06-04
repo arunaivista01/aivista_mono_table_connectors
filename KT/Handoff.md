@@ -151,6 +151,13 @@ The Spec Kit CLI is available, but `specify init --here --integration codex --sc
 - Tests run: Vitest passed with 28 tests across 5 files using bundled Node; `npm` was not available on PATH in this shell; build and Podman were not run because this was documentation-only and the app was not rebuilt
 - Known gaps: full generated Spec Kit scaffold can be merged later with an intentional reviewed CLI run
 
+### Batch 19 - Configuration hardening and automatic schema setup
+- Status: Complete after verification
+- Files changed: `src/config/env.ts`, `src/db/pool.ts`, `src/db/query.ts`, `src/db/schema.ts`, `src/server.ts`, `src/services/catalog.service.ts`, `src/services/connectors.service.ts`, `src/services/registries.service.ts`, `src/config/openapi.ts`, `src/routes/docs.routes.ts`, `migrations/001_init.sql`, scripts, `.env.example`, docs, constitution, and specs
+- Decisions: database can be configured with `DATABASE_URL` or discrete `DB_*` settings; SSL/pool/catalog/docs/provider/default actor values are environment-backed; startup runs idempotent schema creation when `AUTO_MIGRATE=true`; Podman can use either local PostgreSQL or an external database URL
+- Tests run: TypeScript build passed with bundled Node; Vitest passed with 28 tests across 5 files; Podman stack started after restarting the Podman machine; live smoke checks covered health, docs, OpenAPI, catalog, registries, connector create/patch/publish/delete/create-from-version, item events, and reapplying the idempotent migration against existing tables
+- Known gaps: `.env` is local-only and ignored by git; production secrets must be supplied by the deployment environment
+
 ## Important Implementation Notes
 
 - Do not add a `connectors` table.
@@ -165,6 +172,10 @@ The Spec Kit CLI is available, but `specify init --here --integration codex --sc
 - `POST /api/connectors/:id/:version` is the connector create-from-version route.
 - Swagger UI is available at `GET /api-docs`.
 - OpenAPI JSON is available at `GET /openapi.json`.
+- Docs and OpenAPI paths are configurable with `API_DOCS_PATH` and `OPENAPI_JSON_PATH`.
+- Use `DATABASE_URL` plus `DB_SSL=true` for Azure PostgreSQL or other managed PostgreSQL services.
+- Keep `AUTO_MIGRATE=true` in new environments so missing tables are created automatically.
+- Use `DEFAULT_ACTOR` instead of hardcoding an application author/user.
 - Future behavior changes must start from the Spec Kit constitution and a spec update.
 
 ## For Continuation
@@ -172,6 +183,6 @@ The Spec Kit CLI is available, but `specify init --here --integration codex --sc
 1. Work from `C:\Users\258746\Desktop\mono_table_app`.
 2. Check current file changes before editing.
 3. Run build and tests after code changes.
-4. Create/start PostgreSQL and run `npm run db:reset` before using DB-backed endpoints.
+4. Configure PostgreSQL in `.env`; use automatic schema setup or run `npm run db:reset` only when reseeding is intentional.
 5. If a compiler issue appears, fix the TypeScript surface without changing documented SQL names.
 6. Keep the public API connector-only unless the user explicitly expands scope.

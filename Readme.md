@@ -8,9 +8,11 @@ There is no `connectors` table and no legacy registry/item mapping table. Agents
 
 - Connector CRUD and versioning through `/api/connectors`
 - Connector publish simulation
-- Connector config validation against `config/connector.yml`
+- Connector config validation against the configured connector catalog
 - `validate_schema(config, schema)` backed by AJV
 - Raw PostgreSQL migration for `registries`, `items`, and `item_events`
+- Automatic idempotent table creation when `AUTO_MIGRATE=true`
+- Environment-backed runtime configuration for database, catalog, docs, provider, and default actor settings
 - Connector-only seed data
 - Swagger UI at `/api-docs`
 - Item events as publish outcome logs
@@ -49,7 +51,7 @@ flowchart LR
   ConnectorService --> ItemsRepository["Items Repository"]
   ItemsRepository --> PostgreSQL["PostgreSQL"]
   ConnectorController --> ValidationService["Validation Service"]
-  ValidationService --> ConnectorYml["config/connector.yml"]
+  ValidationService --> ConnectorYml["Configured connector catalog"]
 ```
 
 ## Data Model
@@ -78,7 +80,7 @@ stateDiagram-v2
 ```mermaid
 flowchart TD
   Request["POST /api/connectors/{id}/{version}/publish"] --> Registry["Require registry_id"]
-  Registry --> Validate["validate_schema using config/connector.yml"]
+  Registry --> Validate["validate_schema using connector catalog"]
   Validate --> Dependencies["Verify dependencies = []"]
   Dependencies --> Publishing["Set PUBLISHING and return 202"]
   Publishing --> Simulated["Simulated validation"]
@@ -129,15 +131,42 @@ Removed from active public API:
 - `GET /api/catalog/provider-models`
 - generic `/api/items` routes
 
+## Prerequisites
+
+- Node.js with npm
+- PostgreSQL 14 or later, or access to Azure Database for PostgreSQL / another external PostgreSQL service
+- PowerShell for the included scripts
+- Podman only when using the container workflow
+
+## Configuration
+
+Copy `.env.example` to `.env` and update values for the target environment. Runtime behavior should be changed through environment variables, not source edits.
+
+| Setting | Purpose |
+|---|---|
+| `DATABASE_URL` | Full PostgreSQL connection string for local, Azure PostgreSQL, or another external PostgreSQL database |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Alternative discrete database settings when `DATABASE_URL` is not used |
+| `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED` | SSL options for managed databases such as Azure PostgreSQL |
+| `AUTO_MIGRATE` | Runs the idempotent schema migration before the API listens |
+| `DB_MIGRATION_FILE` | Migration SQL file used by startup and `db:migrate` |
+| `CONFIG_DIR`, `CONNECTOR_CATALOG_FILE`, `CONNECTOR_CATALOG_PATH` | Connector catalog location |
+| `REQUIRED_CONNECTOR_SUBTYPES` | Comma-separated connector subtype keys that must exist at startup |
+| `ACTIVE_PROVIDER` | Provider family used to choose publish handler metadata |
+| `DEFAULT_ACTOR` | Default author/user when a request omits one |
+| `PUBLIC_BASE_URL`, `OPENAPI_JSON_PATH`, `API_DOCS_PATH` | Public API URLs used by Swagger/OpenAPI |
+
+For Azure PostgreSQL, set `DATABASE_URL` to the Azure connection string and set `DB_SSL=true`. Use `DB_SSL_REJECT_UNAUTHORIZED=false` only when the runtime cannot validate the server certificate chain.
+
 ## Setup
 
 ```powershell
 cd C:\Users\258746\Desktop\mono_table_app
 npm install
 Copy-Item .env.example .env
-npm run db:reset
 npm run dev
 ```
+
+With `AUTO_MIGRATE=true`, the API creates missing tables automatically on startup. Existing tables are skipped by the idempotent migration. Use `npm run db:reset` only when you intentionally want to drop and reseed the app tables.
 
 ## Podman
 
@@ -148,7 +177,9 @@ cd C:\Users\258746\Desktop\mono_table_app
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/podman-up.ps1
 ```
 
-This builds `itemregistry-api:local`, starts a PostgreSQL 16 container, resets/seeds the app tables, and runs the API at [http://localhost:3000](http://localhost:3000).
+This builds the configured app image, starts a PostgreSQL 16 container when no external `DATABASE_URL` is supplied, resets/seeds the app tables by default, and runs the API at the configured host port.
+
+For external PostgreSQL, set `DATABASE_URL` or `ITEMREGISTRY_DATABASE_URL` before running the script. Set `ITEMREGISTRY_RESET_ON_START=false` to apply only the idempotent schema migration instead of resetting and seeding.
 
 Stop containers:
 
@@ -165,7 +196,7 @@ npm test
 
 ## Swagger
 
-Open:
+Open the configured docs URL. With the sample `.env`, this is:
 
 [http://localhost:3000/api-docs](http://localhost:3000/api-docs)
 
@@ -176,39 +207,44 @@ OpenAPI JSON:
 ## Connector Curl Workflow
 
 ```powershell
-curl.exe http://localhost:3000/health
+$baseUrl = $env:PUBLIC_BASE_URL
+if (-not $baseUrl) { $baseUrl = "http://localhost:3000" }
+$actor = $env:DEFAULT_ACTOR
+if (-not $actor) { $actor = "beta_user" }
 
-curl.exe http://localhost:3000/api/catalog/connectors
+curl.exe "$baseUrl/health"
 
-curl.exe -X POST http://localhost:3000/api/registries `
+curl.exe "$baseUrl/api/catalog/connectors"
+
+curl.exe -X POST "$baseUrl/api/registries" `
   -H "Content-Type: application/json" `
-  -d "{\"id\":\"reg_demo\",\"name\":\"Demo Registry\",\"author\":\"beta_user\"}"
+  -d "{\"id\":\"reg_demo\",\"name\":\"Demo Registry\",\"author\":\"$actor\"}"
 
-curl.exe -X POST http://localhost:3000/api/connectors `
+curl.exe -X POST "$baseUrl/api/connectors" `
   -H "Content-Type: application/json" `
   -d "{\"registry_id\":\"reg_demo\",\"name\":\"Claims Service Bus\",\"sub_type\":\"service-bus\",\"config\":{\"namespace\":\"claims.servicebus.windows.net\",\"topic\":\"claims\",\"auth\":{\"type\":\"managed_identity\"}}}"
 
-curl.exe "http://localhost:3000/api/connectors?registry_id=reg_demo"
+curl.exe "$baseUrl/api/connectors?registry_id=reg_demo"
 
-curl.exe "http://localhost:3000/api/connectors/service_bus_conn_x7k2/1?registry_id=reg_default"
+curl.exe "$baseUrl/api/connectors/service_bus_conn_x7k2/1?registry_id=reg_default"
 
-curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1/publish `
+curl.exe -X POST "$baseUrl/api/connectors/service_bus_conn_x7k2/1/publish" `
   -H "Content-Type: application/json" `
-  -d "{\"registry_id\":\"reg_default\",\"user_id\":\"beta_user\"}"
+  -d "{\"registry_id\":\"reg_default\",\"user_id\":\"$actor\"}"
 
-curl.exe "http://localhost:3000/api/connectors/service_bus_conn_x7k2/versions?registry_id=reg_default"
+curl.exe "$baseUrl/api/connectors/service_bus_conn_x7k2/versions?registry_id=reg_default"
 
-curl.exe -X POST http://localhost:3000/api/connectors/service_bus_conn_x7k2/1 `
+curl.exe -X POST "$baseUrl/api/connectors/service_bus_conn_x7k2/1" `
   -H "Content-Type: application/json" `
   -d "{\"registry_id\":\"reg_default\"}"
 
-curl.exe -X PATCH http://localhost:3000/api/connectors/mcp_connector_m1/1 `
+curl.exe -X PATCH "$baseUrl/api/connectors/mcp_connector_m1/1" `
   -H "Content-Type: application/json" `
   -d "{\"registry_id\":\"reg_default\",\"config\":{\"url\":\"https://mcp.example.internal/v2\"}}"
 
-curl.exe -X DELETE "http://localhost:3000/api/connectors/mcp_connector_m1/1?registry_id=reg_default"
+curl.exe -X DELETE "$baseUrl/api/connectors/mcp_connector_m1/1?registry_id=reg_default"
 
-curl.exe http://localhost:3000/api/item-events
+curl.exe "$baseUrl/api/item-events"
 ```
 
 ## Feature Matrix
@@ -235,3 +271,5 @@ curl.exe http://localhost:3000/api/item-events
 | Validate YAML schema | `validate_schema` | validation tests |
 | Publish writes events | `connectors.service.ts` | tests |
 | Swagger connector-only | `src/config/openapi.ts` | app tests |
+| Runtime configuration | `src/config/env.ts` | build/tests and Podman smoke checks |
+| Automatic table creation | `src/db/schema.ts`, `migrations/001_init.sql` | startup migration and `db:migrate` |

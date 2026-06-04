@@ -1,7 +1,7 @@
 import path from "path";
 import { runSqlFile } from "./runSql";
 
-const seedPath = path.resolve(process.cwd(), "seeds", "seed.sql");
+const seedPath = path.resolve(process.cwd(), process.env.SEED_SQL_FILE ?? path.join("seeds", "seed.sql"));
 
 runSqlFile(seedPath)
   .then(() => {

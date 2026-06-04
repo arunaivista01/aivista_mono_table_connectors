@@ -34,6 +34,10 @@ Use PostgreSQL.
 
 Use raw SQL migrations.
 
+Database connections must be configurable through environment variables. The app must support `DATABASE_URL` for managed or external PostgreSQL services, including Azure Database for PostgreSQL, and discrete `DB_*` connection fields for local/test environments.
+
+Startup schema setup must be idempotent. When schema setup is enabled, missing app tables must be created automatically and existing tables must be skipped.
+
 Do not use an ORM that changes schema names, columns, data types, constraints, or indexes.
 
 `items.registry_id` is a soft reference.
@@ -47,6 +51,8 @@ Connector publish must leave `runtime_ref = NULL`.
 The only active catalog file is:
 
 - `config/connector.yml`
+
+The catalog path must be configurable through environment variables while keeping `config/connector.yml` as the default sample catalog.
 
 Connector config validation must use `validate_schema(config, schema)`.
 
@@ -92,6 +98,8 @@ Every code change must run:
 
 - `npm run build`
 - `npm test`
+
+Configuration and startup changes must also verify idempotent schema setup against PostgreSQL when a database is available.
 
 Container-impacting changes must also verify:
 
