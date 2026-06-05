@@ -47,6 +47,10 @@ curl.exe http://localhost:3000/api/items
 
 Each removed route should return 404 and should not appear in `/openapi.json`.
 
+## Swagger Try It Out
+
+Swagger defaults to the same-origin server entry (`/`) so browser requests target the host that opened `/api-docs`. This avoids `localhost` versus `127.0.0.1` mismatches. `PUBLIC_BASE_URL` remains the second OpenAPI server entry for deployed tooling metadata.
+
 ## Quality Gates
 
 ```powershell

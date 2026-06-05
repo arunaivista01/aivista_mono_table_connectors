@@ -6,7 +6,7 @@
 
 ## Configuration
 
-`app/config/settings.py` reads `.env` and environment variables. `DATABASE_URL` wins over discrete `DB_*` values. `API_DOCS_PATH`, `OPENAPI_JSON_PATH`, and `PUBLIC_BASE_URL` control docs exposure.
+`app/config/settings.py` reads `.env` and environment variables. `DATABASE_URL` wins over discrete `DB_*` values. `API_DOCS_PATH` and `OPENAPI_JSON_PATH` control docs exposure. `PUBLIC_BASE_URL` is included in OpenAPI metadata after a same-origin server entry used by Swagger "Try it out".
 
 ## Database
 

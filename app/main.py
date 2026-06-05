@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, services: ServiceContainer | No
         redoc_url=None,
         title="AIVista Connector Registry API",
         version="0.1.0",
-        servers=[{"url": resolved_settings.public_base_url}],
+        servers=[{"url": "/"}],
     )
     app.state.settings = resolved_settings
     app.state.services = resolved_services

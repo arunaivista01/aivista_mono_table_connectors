@@ -19,7 +19,10 @@ def test_health_docs_openapi_catalog_and_removed_routes(test_app) -> None:
     assert "/api/catalog/agents" not in paths
     assert "/api/catalog/provider-models" not in paths
     assert "/api/items" not in paths
-    assert openapi["servers"] == [{"url": "http://testserver"}]
+    assert openapi["servers"] == [
+        {"url": "/", "description": "Current Swagger UI host"},
+        {"url": "http://testserver", "description": "Configured public base URL"},
+    ]
 
     catalog = client.get("/api/catalog/connectors").json()["data"]
     assert {"service-bus", "mcp", "custom"}.issubset(catalog.keys())

@@ -71,7 +71,7 @@ curl.exe http://localhost:3000/api/catalog/connectors
 curl.exe http://localhost:3000/openapi.json
 ```
 
-Swagger UI is available at `http://localhost:3000/api-docs`.
+Swagger UI is available at `http://localhost:3000/api-docs`. The first OpenAPI server entry is same-origin (`/`) so "Try it out" calls use whichever host opened Swagger, such as `localhost` or `127.0.0.1`. `PUBLIC_BASE_URL` is still included as a second server entry for deployed metadata.
 
 ## Tests
 
