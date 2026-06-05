@@ -2,53 +2,32 @@
 
 ## Phase 1 - Spec Kit Scaffold
 
-- [ ] Verify Spec Kit scaffold exists.
-- [ ] Verify constitution exists.
-- [ ] Verify baseline spec directory exists.
+- [x] Create constitution.
+- [x] Create baseline spec directory.
+- [x] Create API contract, data model, quickstart, research, plan, and tasks.
 
-## Phase 2 - Baseline Contract
+## Phase 2 - FastAPI Implementation
 
-- [ ] Confirm active endpoint list in spec.md.
-- [ ] Confirm removed endpoint list in spec.md.
-- [ ] Confirm connector-only API rules.
-- [ ] Confirm data model rules.
-- [ ] Confirm YAML validation rules.
-- [ ] Confirm Podman run expectations.
-- [ ] Confirm environment-backed runtime configuration rules.
-- [ ] Confirm automatic idempotent schema setup rules.
+- [x] Add settings and normalized error handling.
+- [x] Add raw PostgreSQL migration.
+- [x] Add connector catalog YAML.
+- [x] Add repositories.
+- [x] Add services.
+- [x] Add routes and OpenAPI docs.
+- [x] Add Podman files.
 
-## Phase 3 - Cross-Check Existing App
+## Phase 3 - Quality Gates
 
-- [ ] Inspect src/config/openapi.ts for connector-only endpoints.
-- [ ] Inspect src/config/env.ts for database, SSL, catalog, docs, provider, and default actor settings.
-- [ ] Inspect src/db/schema.ts and migrations/001_init.sql for idempotent startup table creation.
-- [ ] Inspect src/app.ts for mounted routes.
-- [ ] Inspect config/connector.yml.
-- [ ] Inspect migrations/001_init.sql.
-- [ ] Inspect tests for removed-route checks.
-- [ ] Inspect docs for stale public agent/workflow/provider references.
+- [x] Run `ruff check .`.
+- [x] Run `pytest`.
+- [x] Start app locally.
+- [x] Smoke check `/health`.
+- [x] Smoke check `/api-docs`.
+- [x] Smoke check `/openapi.json`.
+- [x] Smoke check `/api/catalog/connectors`.
+- [ ] Podman verification blocked by local container registry TLS certificate trust.
 
-## Phase 4 - Quality Gates
+## Phase 4 - Publish
 
-- [ ] Run npm run build.
-- [ ] Run npm test.
-- [ ] Run Podman stack if container files changed.
-- [ ] Check /health.
-- [ ] Check /api-docs.
-- [ ] Check /openapi.json.
-- [ ] Check /api/catalog/connectors.
-- [ ] Check automatic schema creation against PostgreSQL when database setup changes.
-
-## Phase 5 - Documentation Alignment
-
-- [ ] Update Readme.md with Spec Kit baseline location.
-- [ ] Update runbook.md with Spec-Driven Development workflow.
-- [ ] Update specs.md with Spec Kit governance.
-- [ ] Update Agents.md with spec-first instructions.
-- [ ] Update KT/Handoff.md with Spec Kit baseline batch.
-- [ ] Update prerequisites and configuration notes when runtime settings change.
-
-## Phase 6 - Completion
-
-- [ ] Commit Spec Kit scaffold and baseline specs.
-- [ ] Record final status in KT/Handoff.md.
+- [ ] Commit branch `arun_fastapi_build`.
+- [ ] Push branch to GitHub.

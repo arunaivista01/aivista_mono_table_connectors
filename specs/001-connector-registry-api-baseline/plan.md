@@ -1,59 +1,32 @@
 # Implementation Plan: Connector Registry API Baseline
 
-## Purpose
+## Stack
 
-Document the current implementation architecture and quality gates so future features can be planned consistently.
-
-## Current Stack
-
-- Node.js
-- TypeScript
-- Express.js
+- Python 3.12+
+- FastAPI
+- Uvicorn
 - PostgreSQL
-- Raw SQL migrations
-- pg
-- AJV
-- js-yaml
-- Vitest
-- Supertest
-- OpenAPI/Swagger UI
-- Podman
-- dotenv-backed runtime configuration
+- asyncpg
+- Raw SQL migration
+- Pydantic v2
+- PyYAML
+- jsonschema
+- pydantic-settings
+- pytest
+- httpx/TestClient
+- ruff
+- Podman-compatible containerization
 
 ## Architecture
 
-- Routes handle HTTP paths.
-- Controllers handle request/response.
-- Services enforce connector business rules.
-- Repositories execute raw SQL.
-- Validation service loads connector schema and validates config.
-- PostgreSQL persists registries, items, and item_events.
-- Startup can apply the idempotent raw SQL migration before listening.
-- Podman runs API with local PostgreSQL or an externally supplied PostgreSQL URL.
-
-## Source Files
-
-List expected key files:
-
-- src/app.ts
-- src/server.ts
-- src/config/env.ts
-- src/config/openapi.ts
-- src/db/schema.ts
-- src/routes/connectors.routes.ts
-- src/controllers/connectors.controller.ts
-- src/services/connectors.service.ts
-- src/services/validation.service.ts
-- src/repositories/items.repository.ts
-- src/routes/registries.routes.ts
-- src/routes/catalog.routes.ts
-- src/routes/itemEvents.routes.ts
-- config/connector.yml
-- migrations/001_init.sql
-- seeds/seed.sql
-- Containerfile
-- scripts/podman-up.ps1
-- scripts/podman-down.ps1
+- `app/main.py` builds the application and service container.
+- `app/config` contains environment and OpenAPI settings.
+- `app/db` contains the asyncpg pool and migration startup hook.
+- `app/routes` contains thin FastAPI route handlers.
+- `app/services` enforces business rules.
+- `app/repositories` owns persistence.
+- `app/models` defines domain and API contracts.
+- `migrations/001_init.sql` is the raw idempotent PostgreSQL migration.
 
 ## Technical Decisions
 
@@ -62,31 +35,16 @@ List expected key files:
 - No `connectors` table.
 - No public `/api/items`.
 - No agent/workflow/provider-model public routes.
-- Connector publish is simulated.
+- Connector publish is simulated with FastAPI background tasks.
 - `item_events` logs publish outcomes.
-- Database, SSL, catalog, docs, provider, and default actor settings are environment-backed.
-- New environments rely on `AUTO_MIGRATE=true` and idempotent table/index creation.
+- Runtime settings are environment-backed.
 
 ## Quality Gates
 
-- npm run build
-- npm test
-- Podman build/start for container changes
-- /health smoke test
-- /api-docs smoke test
-- /openapi.json contract inspection
-- schema startup check against PostgreSQL when database setup changes
-
-## Risk Areas
-
-- Accidentally reintroducing generic item routes.
-- Accidentally adding a connectors table.
-- Stale Swagger entries.
-- Stale docs referring to agents/workflows as active scope.
-- Database reset required after schema changes.
-- Podman scripts must remain Windows/PowerShell friendly.
-- Environment defaults must remain overridable for Azure PostgreSQL and other managed database deployments.
-
-## No Code Changes Required
-
-This baseline plan should not require application code changes unless inconsistencies are discovered.
+- `ruff check .`
+- `pytest`
+- app startup
+- `/health`
+- `/api-docs`
+- `/openapi.json`
+- `/api/catalog/connectors`

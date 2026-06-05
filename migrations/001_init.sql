@@ -9,38 +9,31 @@ CREATE TABLE IF NOT EXISTS registries (
 );
 
 CREATE TABLE IF NOT EXISTS items (
-    -- identity
     id TEXT NOT NULL,
     version INT NOT NULL DEFAULT 1,
     PRIMARY KEY (id, version),
 
-    -- display
     name TEXT NOT NULL,
     description TEXT,
 
-    -- type and catalog reference
-    type TEXT NOT NULL
-        CHECK (type IN ('workflow', 'agent', 'connector')),
+    type TEXT NOT NULL DEFAULT 'connector'
+        CHECK (type = 'connector'),
     sub_type TEXT NOT NULL,
     registry_id TEXT NOT NULL,
     sub_type_version INT NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'DRAFT'
         CHECK (status IN ('DRAFT', 'PUBLISHING', 'PUBLISHED', 'ERROR', 'DELETED')),
 
-    -- content
     config JSONB NOT NULL DEFAULT '{}',
     dependencies JSONB NOT NULL DEFAULT '[]',
 
-    -- deployment
     runtime_ref TEXT,
     status_detail TEXT,
 
-    -- audit
     author TEXT NOT NULL,
     published_by TEXT,
     published_at TIMESTAMPTZ,
 
-    -- timestamps
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -68,8 +61,8 @@ CREATE TABLE IF NOT EXISTS item_events (
         REFERENCES items(id, version)
         ON DELETE CASCADE,
     user_id TEXT NOT NULL,
-    type TEXT NOT NULL
-        CHECK (type IN ('publish_failed', 'publish_succeeded')),
+    event_type TEXT NOT NULL
+        CHECK (event_type IN ('publish_failed', 'publish_succeeded')),
     message TEXT NOT NULL,
     read BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()

@@ -14,8 +14,6 @@ There is no dedicated `connectors` table.
 
 Stores registry records used to group connector items.
 
-Key rules:
-
 - `id` is the primary key.
 - `status` is `ACTIVE` or `DELETED`.
 - Registry deletion is a soft delete.
@@ -23,8 +21,6 @@ Key rules:
 ### items
 
 Stores connector versions.
-
-Key rules:
 
 - Composite primary key is `(id, version)`.
 - Connector rows have `type = 'connector'`.
@@ -37,22 +33,14 @@ Key rules:
 
 Stores connector publish outcome events.
 
-Key rules:
-
 - `item_events(item_id, item_version)` references `items(id, version)`.
-- Allowed event types are `publish_succeeded` and `publish_failed`.
-- Events can be marked read through `PATCH /api/item-events/:id`.
+- Allowed `event_type` values are `publish_succeeded` and `publish_failed`.
+- `read` is the exact read-state column.
 
 ## Forbidden Tables
-
-Do not create or revive:
 
 - `connectors`
 - `registry_items`
 - `workflow_definitions`
 - `agent_catalog`
 - `catalog_items`
-
-## Schema Governance
-
-Future schema changes must preserve documented table names, column names, data types, constraints, and indexes unless a new Spec Kit spec explicitly changes them and updates migrations, tests, OpenAPI, and docs.
